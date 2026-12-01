@@ -205,14 +205,17 @@ function mesSeguinteSlug(mesLabel){
   return mesSlugDe(MESES[prox % 12] + ' ' + Math.floor(prox/12));
 }
 
-// Roda 1x por sessão. No início de um mês novo, copia as contas fixas do mês
-// anterior mais recente para o mês atual como PENDENTES. Trava com transação
-// pra não duplicar entre vários celulares do mesmo grupo.
-let _fixosGenChecked = false;
+// Roda 1x por MÊS em cada aparelho (e de novo quando o app volta do fundo num
+// mês novo). No início de um mês novo, copia as contas fixas do mês anterior
+// mais recente para o mês atual como PENDENTES. Trava com transação pra não
+// duplicar entre vários celulares do mesmo grupo. A cópia é gravada de uma vez
+// só (update multi-caminho): se o app fechar no meio, não fica cópia pela metade.
+let _fixosGenMes = null;
 async function gerarFixosRecorrentes(){
-  if(_fixosGenChecked || !grupoCode) return;
-  _fixosGenChecked = true;
+  if(!grupoCode) return;
   const realMes = getML();
+  if(_fixosGenMes === realMes) return;
+  _fixosGenMes = realMes;
   const markerRef = ref(db, `grupos/${grupoCode}/info/fixosGenMes`);
 
   let oldVal = null;
@@ -244,15 +247,146 @@ async function gerarFixosRecorrentes(){
       .map(f=>(f.pid||'')+'|'+(f.nome||'').toLowerCase().trim())
   );
 
+  const novos = {};
   for(const f of fonte){
     const chave = (f.pid||'')+'|'+(f.nome||'').toLowerCase().trim();
     if(jaExiste.has(chave)) continue;
-    await push(ref(db,`grupos/${grupoCode}/fixos`),{
+    jaExiste.add(chave);
+    // Conta que estava "fora do mês" (pausada) volta normal no mês seguinte.
+    novos[push(ref(db,`grupos/${grupoCode}/fixos`)).key] = {
       pid:f.pid, nome:f.nome, valor:f.valor, dia:f.dia||null,
       cat:f.cat||'Outros', pago:false, mes:realMes, ts:Date.now()
-    });
+    };
   }
+  if(Object.keys(novos).length) await update(ref(db,`grupos/${grupoCode}/fixos`), novos);
 }
+// PWA costuma ficar dias aberto em segundo plano: ao voltar num mês novo, gera.
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState==='visible' && grupoCode && _fixosGenMes && _fixosGenMes!==getML()) gerarFixosRecorrentes();
+});
+
+// ── REVISAR CONTAS DO MÊS ───────────────────────────────────────────────────
+// Na virada do mês o casal confere as contas: o que fica, o que pula só este
+// mês (pausada: não conta, mas volta no mês seguinte), o que acabou (apaga)
+// e o que mudou de valor. Também mostra contas do mês anterior que não vieram.
+let _fixosRevisado = {};
+let _rev = null; // { mes, linhas:[{key,pid,nome,dia,cat,valor,acao,orig,podeEditar}], faltando:[...] }
+const chaveFixo = f => (f.pid||'')+'|'+(f.nome||'').toLowerCase().trim();
+const fixoPausado = f => f.pausado === true;
+
+// Contas que existiram nos últimos 3 meses e não estão neste (pega a versão mais
+// recente de cada uma). Serve pra recuperar conta que "sumiu" numa virada de mês.
+function contasFaltandoDoMesAnterior(mesLabel){
+  const idx = mesParaIndice(mesLabel);
+  if(idx < 0) return [];
+  const aqui = new Set((_dados.fixos||[]).filter(f=>f.mes===mesLabel).map(chaveFixo));
+  const achadas = {};
+  (_dados.fixos||[]).forEach(f=>{
+    const i = mesParaIndice(f.mes);
+    if(i < idx-3 || i >= idx) return;
+    const k = chaveFixo(f);
+    if(aqui.has(k)) return;
+    if(!achadas[k] || mesParaIndice(achadas[k].mes) < i) achadas[k] = f;
+  });
+  return Object.values(achadas).sort((a,b)=>(Number(a.dia)||99)-(Number(b.dia)||99));
+}
+
+window.abrirRevisarFixos = function(){
+  const mes = getMesAtivo();
+  const podeEd = f => modoApp==='solo' || f.pid===meuPerfil;
+  const doMes = (_dados.fixos||[]).filter(f=>f.mes===mes && !_pendingDeletes.has(f._key))
+    .sort((a,b)=>(a.pid||'').localeCompare(b.pid||'') || (Number(a.dia)||99)-(Number(b.dia)||99));
+  _rev = {
+    mes,
+    linhas: doMes.map(f=>({ key:f._key, pid:f.pid, nome:f.nome, dia:f.dia, valor:f.valor||0, orig:f.valor||0,
+      acao: fixoPausado(f) ? 'pula' : 'fica', acaoOrig: fixoPausado(f) ? 'pula' : 'fica', pago:!!f.pago, podeEditar:podeEd(f) })),
+    faltando: contasFaltandoDoMesAnterior(mes).map(f=>({ src:f, trazer:false, valor:f.valor||0, podeEditar:podeEd(f) }))
+  };
+  document.getElementById('rev-titulo').textContent = '🔁 Contas de ' + mes;
+  renderRevisarFixos();
+  document.getElementById('modal-revisar').classList.add('show');
+};
+window.fecharRevisarFixos = function(){ _rev = null; _fecharOverlay('modal-revisar'); };
+
+function renderRevisarFixos(){
+  if(!_rev) return;
+  const nome = pid => (membros.find(m=>m.id===pid)||{}).nome || '';
+  const cor  = pid => (membros.find(m=>m.id===pid)||{}).cor || 'var(--text2)';
+  const linha = (l,i) => {
+    const trava = !l.podeEditar;
+    const bt = (a,txt) => `<button class="rev-op ${l.acao===a?'on '+a:''}" ${trava?'disabled':''} onclick="revAcao(${i},'${a}')">${txt}</button>`;
+    return `<div class="rev-item ${l.acao}">
+      <div class="rev-top">
+        <div class="rev-info"><div class="rev-nome">${esc(l.nome)}</div>
+          <div class="rev-sub">${modoApp!=='solo'?`<span style="color:${cor(l.pid)};font-weight:600">${esc(nome(l.pid))}</span> · `:''}${l.dia?'dia '+esc(l.dia):'sem dia'}${l.pago?' · já paga':''}</div></div>
+        <div class="rev-valor"><span>R$</span><input inputmode="decimal" value="${String(l.valor).replace('.',',')}" ${trava||l.acao==='acabou'?'disabled':''} oninput="revValor(${i},this.value)"/></div>
+      </div>
+      ${trava ? `<div class="rev-trava">Só ${esc(nome(l.pid))} pode mudar essa conta</div>` :
+      `<div class="rev-ops">${bt('fica','✓ Fica')}${bt('pula','⏸ Pula este mês')}${bt('acabou','✕ Acabou')}</div>`}
+      ${(!trava && Number(l.valor)!==Number(l.orig) && l.acao!=='acabou') ? `<div class="rev-mudou">Era ${fmt(l.orig)} → agora ${fmt(l.valor)}</div>` : ''}
+    </div>`;
+  };
+  let h = _rev.linhas.length ? _rev.linhas.map(linha).join('') : '<div class="empty">Nenhuma conta neste mês ainda</div>';
+  if(_rev.faltando.length){
+    h += `<div class="rev-sec">Estavam nos últimos meses e não vieram</div>` + _rev.faltando.map((f,i)=>`
+      <div class="rev-item ${f.trazer?'fica':'falta'}">
+        <div class="rev-top">
+          <div class="rev-info"><div class="rev-nome">${esc(f.src.nome)}</div>
+            <div class="rev-sub">${modoApp!=='solo'?`<span style="color:${cor(f.src.pid)};font-weight:600">${esc(nome(f.src.pid))}</span> · `:''}${f.src.dia?'dia '+esc(f.src.dia):'sem dia'}</div></div>
+          <div class="rev-valor"><span>R$</span><input inputmode="decimal" value="${String(f.valor).replace('.',',')}" ${f.podeEditar?'':'disabled'} oninput="revValorFalta(${i},this.value)"/></div>
+        </div>
+        ${f.podeEditar ? `<div class="rev-ops"><button class="rev-op ${f.trazer?'on fica':''}" onclick="revTrazer(${i})">${f.trazer?'✓ Vai entrar neste mês':'＋ Trazer para este mês'}</button></div>`
+                       : `<div class="rev-trava">Só ${esc(nome(f.src.pid))} pode trazer essa conta</div>`}
+      </div>`).join('');
+  }
+  document.getElementById('rev-lista').innerHTML = h;
+  // Resumo do que vai acontecer
+  const ativos = _rev.linhas.filter(l=>l.acao==='fica').reduce((a,l)=>a+(Number(l.valor)||0),0)
+               + _rev.faltando.filter(f=>f.trazer).reduce((a,f)=>a+(Number(f.valor)||0),0);
+  const nPula = _rev.linhas.filter(l=>l.acao==='pula').length, nAcabou = _rev.linhas.filter(l=>l.acao==='acabou').length;
+  document.getElementById('rev-resumo').innerHTML = `Total do mês: <b>${fmt(ativos)}</b>` +
+    (nPula ? ` · ${nPula} pulando` : '') + (nAcabou ? ` · ${nAcabou} saindo de vez` : '');
+}
+const _numRev = v => { const n = parseFloat(String(v).replace(/\./g,'').replace(',','.')); return isNaN(n) ? 0 : n; };
+window.revAcao = function(i,a){ if(_rev && _rev.linhas[i]){ _rev.linhas[i].acao=a; renderRevisarFixos(); } };
+window.revValor = function(i,v){ if(!_rev) return; _rev.linhas[i].valor=_numRev(v); atualizarResumoRev(i); };
+window.revValorFalta = function(i,v){ if(!_rev) return; _rev.faltando[i].valor=_numRev(v); };
+window.revTrazer = function(i){ if(_rev){ _rev.faltando[i].trazer=!_rev.faltando[i].trazer; renderRevisarFixos(); } };
+// Ao digitar não redesenha a lista (senão o teclado fecha); só o aviso "era/agora" e o total.
+function atualizarResumoRev(i){
+  const item = document.querySelectorAll('#rev-lista .rev-item')[i]; const l = _rev.linhas[i];
+  if(item){ let m=item.querySelector('.rev-mudou');
+    if(Number(l.valor)!==Number(l.orig)){ if(!m){ m=document.createElement('div'); m.className='rev-mudou'; item.appendChild(m);} m.textContent=`Era ${fmt(l.orig)} → agora ${fmt(l.valor)}`; }
+    else if(m) m.remove(); }
+  const ativos = _rev.linhas.filter(x=>x.acao==='fica').reduce((a,x)=>a+(Number(x.valor)||0),0)
+               + _rev.faltando.filter(f=>f.trazer).reduce((a,f)=>a+(Number(f.valor)||0),0);
+  const b = document.querySelector('#rev-resumo b'); if(b) b.textContent = fmt(ativos);
+}
+
+window.salvarRevisarFixos = async function(){
+  if(!_rev) return;
+  const ups = {}; let mud = 0;
+  for(const l of _rev.linhas){
+    if(!l.podeEditar) continue;
+    if(l.acao==='acabou'){ ups[`fixos/${l.key}`] = null; mud++; continue; }
+    if(!(l.valor>0)){ showToast(`Coloque o valor de "${l.nome}"`,'error'); return; }
+    if(Number(l.valor)!==Number(l.orig)){ ups[`fixos/${l.key}/valor`] = l.valor; mud++; }
+    if(l.acao!==l.acaoOrig){ ups[`fixos/${l.key}/pausado`] = l.acao==='pula' ? true : null; mud++; }
+  }
+  for(const f of _rev.faltando){
+    if(!f.trazer || !f.podeEditar) continue;
+    if(!(f.valor>0)){ showToast(`Coloque o valor de "${f.src.nome}"`,'error'); return; }
+    const k = push(ref(db,`grupos/${grupoCode}/fixos`)).key;
+    ups[`fixos/${k}`] = { pid:f.src.pid, nome:f.src.nome, valor:f.valor, dia:f.src.dia||null, cat:f.src.cat||'Outros', pago:false, mes:_rev.mes, ts:Date.now() };
+    mud++;
+  }
+  ups[`info/fixosRevisado/${mesSlugDe(_rev.mes)}`] = true;
+  try{ await update(ref(db,`grupos/${grupoCode}`), ups); }
+  catch(e){ showToast('Não deu pra salvar. Confira a internet.','error'); return; }
+  haptic(40);
+  showToast(mud ? 'Contas do mês atualizadas' : 'Contas conferidas');
+  fecharRevisarFixos();
+};
 
 function showToast(msg, type='success'){
   const icon = type==='error' ? '✕ ' : '✓ ';
@@ -567,6 +701,10 @@ function escutarDados(){
   onValue(ref(db,`grupos/${grupoCode}/cofrinho`), snap=>{
     _cofrinho = snap.val() || null;
     renderTudo();
+  });
+  onValue(ref(db,`grupos/${grupoCode}/info/fixosRevisado`), snap=>{
+    _fixosRevisado = snap.val() || {};
+    if(document.getElementById('sec-fixos')?.classList.contains('active')) renderFixos();
   });
   onValue(ref(db,`grupos/${grupoCode}/limitesCat`), snap=>{
     _limitesCat = {};
@@ -992,7 +1130,7 @@ function renderMeu(){
   if(alertaEl && isEu && isPro()){
     const hoje = new Date();
     const diaHoje = hoje.getDate();
-    const fixosPendentes = filtrarMes(_dados.fixos).filter(f=>f.pid===membro.id && !f.pago && f.dia);
+    const fixosPendentes = filtrarMes(_dados.fixos).filter(f=>f.pid===membro.id && !f.pago && !fixoPausado(f) && f.dia);
     // "Hoje" só faz sentido olhando o mês atual. Em mês passado, tudo que ficou sem pagar
     // está atrasado; em mês futuro, nada está.
     const mesAtual = mesAtivoYear===hoje.getFullYear() && mesAtivoIdx===hoje.getMonth();
@@ -2323,7 +2461,7 @@ function renderResumoSolo(){
   if(p === 'mes'){
     // Modo MÊS: detalhamento completo com fixos
     const fixosPagos     = filtrarMes(_dados.fixos).filter(f=>f.pid===meuPerfil && f.pago===true);
-    const fixosPendentes = filtrarMes(_dados.fixos).filter(f=>f.pid===meuPerfil && !f.pago);
+    const fixosPendentes = filtrarMes(_dados.fixos).filter(f=>f.pid===meuPerfil && !f.pago && !fixoPausado(f));
     const tFixoPago = fixosPagos.reduce((a,b)=>a+(b.valor||0),0);
     const tFixoPend = fixosPendentes.reduce((a,b)=>a+(b.valor||0),0);
     const caixaMes  = getCaixa(meuPerfil);
@@ -2588,7 +2726,7 @@ window.exportarPlanilha = async function(){
   const linhas = [];
   filtrarMes(_dados.ganhos).forEach(g=>linhas.push({ ts:g.ts||0, data:dataDe(g.ts), tipo:'Entrada', pessoa:nomeDe(g.pid), desc:g.desc||'Ganho', cat:'', valor:g.valor||0, sit:'' }));
   filtrarMes(_dados.gastos).forEach(g=>linhas.push({ ts:g.ts||0, data:dataDe(g.ts), tipo:'Gasto', pessoa:nomeDe(g.pid), desc:g.nome||'Gasto', cat:g.cat||'Outros', valor:-(g.valor||0), sit:'' }));
-  filtrarMes(_dados.fixos).forEach(f=>linhas.push({ ts:0, data:f.dia ? `dia ${f.dia}` : '', tipo:'Conta fixa', pessoa:nomeDe(f.pid), desc:f.nome||'Conta', cat:f.cat||'', valor:-(f.valor||0), sit:f.pago ? 'Paga' : 'A pagar' }));
+  filtrarMes(_dados.fixos).forEach(f=>linhas.push({ ts:0, data:f.dia ? `dia ${f.dia}` : '', tipo:'Conta fixa', pessoa:nomeDe(f.pid), desc:f.nome||'Conta', cat:f.cat||'', valor:-(f.valor||0), sit:f.pago ? 'Paga' : (fixoPausado(f) ? 'Fora deste mês' : 'A pagar') }));
   if(!linhas.length){ showToast('Nada lançado neste mês','error'); return; }
   linhas.sort((a,b)=> (a.ts||9e15) - (b.ts||9e15));
 
@@ -2732,8 +2870,20 @@ function renderPizzaChart(elId, gastosArr, fixosArr){
 
 // ── ABA FIXOS ─────────────────────────────────────────────────────────────
 function renderFixos(){
-  let fixos = filtrarMes(_dados.fixos);
-  if(modoApp !== 'solo' && membroAtivo) fixos = fixos.filter(f=>f.pid===membroAtivo);
+  let todosFixos = filtrarMes(_dados.fixos);
+  // "Todos" mostra as contas dos dois (antes filtrava por pid==='todos' e a lista ficava vazia).
+  if(modoApp !== 'solo' && membroAtivo && membroAtivo !== 'todos') todosFixos = todosFixos.filter(f=>f.pid===membroAtivo);
+  const pausados = todosFixos.filter(fixoPausado);
+  let fixos = todosFixos.filter(f=>!fixoPausado(f));
+  // Aviso de virada de mês: só no mês real, enquanto ninguém conferiu as contas.
+  const mesAt = getMesAtivo();
+  const banner = document.getElementById('rev-banner');
+  if(banner){
+    const temAlgo = (_dados.fixos||[]).some(f=>f.mes===mesAt) || contasFaltandoDoMesAnterior(mesAt).length>0;
+    const mostrar = mesAt===getML() && !_fixosRevisado[mesSlugDe(mesAt)] && temAlgo;
+    banner.style.display = mostrar ? '' : 'none';
+    if(mostrar) document.getElementById('rev-banner-t').textContent = `${mesAt.split(' ')[0]} começou: confira as contas`;
+  }
   // Ordena pelo DIA de vencimento (1→31), não pela ordem de cadastro.
   // Contas sem dia definido vão pro fim, mantendo entre si a ordem de criação.
   fixos = fixos.slice().sort((a,b)=>{
@@ -2781,6 +2931,16 @@ function renderFixos(){
           <span class="fixo-valor" style="color:${f.pago?'var(--gold)':'var(--text2)'}">${fmt(f.valor)}</span>
           <button class="del" onclick="event.stopPropagation();delFixo('${f._key}')">×</button>
         </div>
+      </div>`;
+    }).join('');
+  }
+  if(pausados.length){
+    lista.innerHTML += `<div class="fixo-pausa-h">⏸ Fora deste mês (voltam no próximo)</div>` + pausados.map(f=>{
+      const membro = membros.find(m=>m.id===f.pid)||{nome:'?', cor:'#888'};
+      return `<div class="fixo-item pausado" onclick="abrirRevisarFixos()" style="cursor:pointer">
+        <div class="fixo-info"><div class="fixo-nome">${esc(f.nome)}</div>
+          <div class="fixo-sub"><span style="color:${membro.cor};font-weight:600">${esc(membro.nome)}</span>${f.dia?` · dia ${esc(f.dia)}`:''}</div></div>
+        <div class="fixo-right"><span class="fixo-valor">${fmt(f.valor)}</span></div>
       </div>`;
     }).join('');
   }
@@ -3309,7 +3469,7 @@ function verificarNotificacoesBills(){
 
   const hoje = new Date();
   const diaHoje = hoje.getDate();
-  const fixosPend = filtrarMes(_dados.fixos).filter(f=>f.pid===meuPerfil && !f.pago && f.dia);
+  const fixosPend = filtrarMes(_dados.fixos).filter(f=>f.pid===meuPerfil && !f.pago && !fixoPausado(f) && f.dia);
   const proximas = fixosPend.filter(f=>{ const diff = f.dia - diaHoje; return diff >= 0 && diff <= 3; });
   if(proximas.length === 0) return;
 
@@ -3664,6 +3824,40 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .fixo-stat-label{font-size:10px;color:var(--text3);margin-bottom:4px;font-weight:600;text-transform:uppercase;letter-spacing:0.4px;}
 .fixo-stat-val{font-size:16px;font-weight:700;font-family:'Inter',sans-serif;}
 .fixo-hint{font-size:12px;color:var(--text3);text-align:center;padding:8px 0 4px;font-style:italic;}
+.btn-revisar{width:100%;margin-top:8px;padding:11px;border-radius:12px;background:var(--gold-bg);border:1px solid var(--gold-border);color:var(--gold);font-weight:700;font-size:14px;cursor:pointer;font-family:inherit}
+.rev-banner{display:flex;align-items:center;gap:12px;margin:10px 0 4px;padding:12px 14px;border-radius:14px;background:var(--gold-bg);border:1px solid var(--gold-border);cursor:pointer}
+.rev-banner-ic{font-size:22px}
+.rev-banner-t{font-weight:700;color:var(--text);font-size:14px}
+.rev-banner-s{font-size:12px;color:var(--text2)}
+.rev-banner-go{font-weight:700;color:var(--gold);font-size:13px;white-space:nowrap}
+.fixo-pausa-h{font-size:12px;font-weight:700;color:var(--text3);padding:12px 2px 6px}
+.fixo-item.pausado{opacity:.55}
+.fixo-item.pausado .fixo-nome{text-decoration:line-through}
+.rev-card{max-height:88vh;display:flex;flex-direction:column}
+.rev-lista{overflow-y:auto;flex:1;margin:6px -4px 0;padding:0 4px}
+.rev-sec{font-size:12px;font-weight:700;color:var(--text3);margin:14px 2px 6px;text-transform:uppercase;letter-spacing:.5px}
+.rev-item{background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.rev-item.pula{opacity:.7}
+.rev-item.acabou{opacity:.5}
+.rev-item.acabou .rev-nome{text-decoration:line-through}
+.rev-item.falta{border-style:dashed}
+.rev-top{display:flex;align-items:center;gap:10px}
+.rev-info{flex:1;min-width:0}
+.rev-nome{font-weight:700;color:var(--text);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rev-sub{font-size:12px;color:var(--text2)}
+.rev-valor{display:flex;align-items:center;gap:4px;background:var(--surface);border:1px solid var(--border2);border-radius:10px;padding:4px 8px}
+.rev-valor span{font-size:12px;color:var(--text2)}
+.rev-valor input{width:78px;background:transparent;border:none;outline:none;color:var(--text);font-family:inherit;font-size:15px;font-weight:700;text-align:right}
+.rev-valor input:disabled{color:var(--text3)}
+.rev-ops{display:flex;gap:6px;margin-top:8px}
+.rev-op{flex:1;padding:7px 4px;border-radius:9px;border:1px solid var(--border2);background:transparent;color:var(--text2);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
+.rev-op.on.fica{background:var(--green-bg);border-color:var(--green);color:var(--green)}
+.rev-op.on.pula{background:rgba(251,146,60,.12);border-color:var(--orange);color:var(--orange)}
+.rev-op.on.acabou{background:var(--red-bg);border-color:var(--red);color:var(--red)}
+.rev-trava{font-size:11px;color:var(--text3);margin-top:6px}
+.rev-mudou{font-size:12px;color:var(--orange);font-weight:600;margin-top:6px}
+.rev-resumo{font-size:13px;color:var(--text2);text-align:center;padding:10px 0 2px}
+.rev-resumo b{color:var(--text)}
 
 /* resumo */
 .resumo-membro-card{background:var(--surface2);border-radius:var(--radius-sm);padding:14px;margin-bottom:8px;border:1px solid var(--border);}
@@ -4594,6 +4788,13 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
         </div>
       </div>
 
+      <div class="rev-banner" id="rev-banner" style="display:none" onclick="abrirRevisarFixos()">
+        <div class="rev-banner-ic">🔁</div>
+        <div style="flex:1"><div class="rev-banner-t" id="rev-banner-t"></div>
+          <div class="rev-banner-s">O que fica, o que sai e o que mudou de valor</div></div>
+        <div class="rev-banner-go">Revisar ›</div>
+      </div>
+
       <div class="fixo-hint">Toque no quadrado para marcar como pago — só então entra no balanço</div>
 
       <!-- Barra de progresso de pagamento -->
@@ -4614,6 +4815,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
         <div id="fixos-lista"><div class="empty">Nenhuma conta cadastrada</div></div>
         <div class="fixo-add-wrap">
           <button class="btn-add" style="width:100%" onclick="abrirCriarFixo()">+ Adicionar conta</button>
+          <button class="btn-revisar" onclick="abrirRevisarFixos()">🔁 Revisar contas do mês</button>
         </div>
       </div>
 
@@ -4746,6 +4948,20 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="fecharCofreCfg()">Cancelar</button>
       <button class="modal-btn" style="background:linear-gradient(135deg,#6ee7b7,#34d399);color:#052e1f" onclick="salvarCofrinho()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-revisar" onclick="if(event.target===this)fecharRevisarFixos()">
+  <div class="modal-card rev-card">
+    <div class="modal-handle"></div>
+    <div class="modal-titulo" style="color:var(--gold)" id="rev-titulo">🔁 Contas do mês</div>
+    <div class="modal-sub">Mude o valor se mudou. <b>Pula este mês</b> não conta agora, mas volta no próximo. <b>Acabou</b> apaga de vez.</div>
+    <div id="rev-lista" class="rev-lista"></div>
+    <div class="rev-resumo" id="rev-resumo"></div>
+    <div class="modal-actions">
+      <button class="modal-btn modal-btn-cancel" onclick="fecharRevisarFixos()">Cancelar</button>
+      <button class="modal-btn" style="background:linear-gradient(135deg,#6ee7b7,#34d399);color:#052e1f" onclick="salvarRevisarFixos()">Salvar</button>
     </div>
   </div>
 </div>
