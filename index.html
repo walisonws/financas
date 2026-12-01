@@ -249,6 +249,7 @@ async function gerarFixosRecorrentes(){
 
   const novos = {};
   for(const f of fonte){
+    if(f.parc) continue; // parcela não se repete: as próximas já foram criadas quando a compra foi lançada
     const chave = (f.pid||'')+'|'+(f.nome||'').toLowerCase().trim();
     if(jaExiste.has(chave)) continue;
     jaExiste.add(chave);
@@ -284,6 +285,7 @@ function contasFaltandoDoMesAnterior(mesLabel){
   (_dados.fixos||[]).forEach(f=>{
     const i = mesParaIndice(f.mes);
     if(i < idx-3 || i >= idx) return;
+    if(f.parc) return; // parcela que acabou não "falta": ela terminou
     const k = chaveFixo(f);
     if(aqui.has(k)) return;
     if(!achadas[k] || mesParaIndice(achadas[k].mes) < i) achadas[k] = f;
@@ -653,6 +655,18 @@ function escutarDados(){
   // Escuta o info do grupo (plano, validoAte) — se não existe, cria como trial
   onValue(ref(db,`grupos/${grupoCode}/info`), snap=>{
     const v = snap.val() || {};
+    if(v.plano && typeof v.plano === 'object'){
+      // Conserto: uma versão (dez/2026) gravou as metas do dia em info/plano/{pid},
+      // por cima do plano da assinatura. Move as metas pra planoDia e devolve o plano.
+      const metas = v.plano;
+      const restaurado = (v.validoAte||0) > Date.now() + 10*365*86400000 ? 'vitalicio' : 'pro';
+      const ups = { [`info/plano`]: restaurado };
+      Object.entries(metas).forEach(([pid, p])=>{ if(p && typeof p==='object') ups[`planoDia/${pid}`] = p; });
+      update(ref(db,`grupos/${grupoCode}`), ups);
+      _info = { ...v, plano: restaurado };
+      atualizarBadgesPlano();
+      return;
+    }
     if(!v.plano){
       // Conta antiga sem plano (criada antes do sistema comercial): vira VITALÍCIO
       // Tester antigo ganha Pro de graça pra sempre
@@ -702,7 +716,7 @@ function escutarDados(){
     _cofrinho = snap.val() || null;
     renderTudo();
   });
-  onValue(ref(db,`grupos/${grupoCode}/info/plano`), snap=>{
+  onValue(ref(db,`grupos/${grupoCode}/planoDia`), snap=>{
     _plano = snap.val() || {};
     renderTudo();
   });
@@ -1499,6 +1513,7 @@ function numpadFixoSync(){
   document.getElementById('numpad-fixo-val').textContent =
     reais.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   document.getElementById('modal-fixo-valor').value = reais;
+  if(document.getElementById('parc-on')?.checked) parcAtualizarResumo();
 }
 window.numpadFixoDigit = function(d){
   if(_numpadFixoCents >= 9999999) return;
@@ -1825,7 +1840,8 @@ window.confirmarCofreDeposito = async function(){
 // ── PLANO DO DIA ────────────────────────────────────────────────────────────
 // Para quem recebe todo dia: meta de hoje, quanto dá pra gastar hoje,
 // "Fechar o dia" (lança o total do dia) e sugestão de guardar um % no cofrinho.
-// Cada pessoa tem o seu plano em info/plano/{pid}: {metaEntrada, gastoDia, guardarPct, dias}
+// Cada pessoa tem o seu plano em planoDia/{pid}: {metaEntrada, gastoDia, guardarPct, dias}
+// (NÃO em info/plano: lá fica o plano da assinatura — free/trial/pro/vitalicio)
 let _plano = {};
 const DIAS_PADRAO = [1,2,3,4,5,6]; // segunda a sábado
 const _somaV = l => l.reduce((a,b)=>a+(Number(b.valor)||0),0);
@@ -2058,7 +2074,7 @@ window.salvarPlano = async function(){
   const metaEntrada = parseBR(document.getElementById('plano-meta').value);
   const gastoDia    = parseBR(document.getElementById('plano-gasto').value);
   if(!(metaEntrada > 0)){ showToast('Diga quanto quer faturar no mês','error'); return; }
-  await set(ref(db,`grupos/${grupoCode}/info/plano/${meuPerfil}`), { metaEntrada, gastoDia, guardarPct:_planoPct, dias:_planoDias });
+  await set(ref(db,`grupos/${grupoCode}/planoDia/${meuPerfil}`), { metaEntrada, gastoDia, guardarPct:_planoPct, dias:_planoDias });
   fecharPlano(); haptic(30);
   showToast('Plano salvo! 🎯');
 };
@@ -2178,6 +2194,8 @@ window.abrirModal = function(tipo, editKey){
 
   titulo.className   = 'modal-titulo ' + tipo;
   cats.style.display = tipo==='out' ? 'block' : 'none';
+  const linkParc = document.getElementById('link-parcelado');
+  if(linkParc) linkParc.style.display = (tipo==='out' && !_modalEditKey) ? '' : 'none';
   btnConf.className  = 'modal-btn modal-btn-confirm ' + tipo;
 
   // VALORES RÁPIDOS (só no Recebi, com base no histórico)
@@ -2537,6 +2555,7 @@ window.abrirEditarFixo = function(key){
   numpadFixoSet(f.valor || 0);
   document.getElementById('modal-fixo-dia').value  = f.dia  || '';
   document.getElementById('modal-fixo-btn').textContent = 'Salvar alterações';
+  parcPrepararModal(f);
   renderModalCatsFixo();
   document.getElementById('modal-fixo').classList.add('show');
   setTimeout(()=>document.getElementById('modal-fixo-nome').focus(), 100);
@@ -2551,9 +2570,175 @@ window.abrirCriarFixo = function(){
   numpadFixoClear();
   document.getElementById('modal-fixo-dia').value  = '';
   document.getElementById('modal-fixo-btn').textContent = 'Adicionar conta';
+  parcPrepararModal(null);
   renderModalCatsFixo();
   document.getElementById('modal-fixo').classList.add('show');
   setTimeout(()=>document.getElementById('modal-fixo-nome').focus(), 100);
+}
+
+// ── COMPRAS PARCELADAS ──────────────────────────────────────────────────────
+// Cada parcela é uma conta fixa no seu mês, com parc:{n, t, id} (id junta as
+// parcelas da mesma compra). Todas são criadas na hora; a virada do mês não
+// copia parcelas, então depois da última ela some sozinha.
+let _parcTipo = 'total';   // o valor digitado é o 'total' da compra ou o valor de 'cada' parcela
+let _parcInicio = 'este';  // próxima parcela vence 'este' mês ou no 'prox'
+const mesDeIndice = idx => MESES[((idx%12)+12)%12] + ' ' + Math.floor(idx/12);
+const MES_CURTO = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const mesCurto = idx => MES_CURTO[((idx%12)+12)%12] + '/' + String(Math.floor(idx/12)).slice(-2);
+
+function calcParcelas(val){
+  const total = parseInt(document.getElementById('parc-total').value);
+  const pagas = parseInt(document.getElementById('parc-pagas').value) || 0;
+  if(!(total >= 2 && total <= 72)) return { erro:'Diga em quantas vezes (de 2 a 72)' };
+  if(pagas < 0 || pagas >= total) return { erro:`Já pagas tem que ser menos que ${total}` };
+  if(!(val > 0)) return { erro:'Digite o valor' };
+  const r2 = n => Math.round(n*100)/100;
+  const cada = _parcTipo==='total' ? r2(val/total) : r2(val);
+  const ini = mesParaIndice(getMesAtivo()) + (_parcInicio==='prox' ? 1 : 0);
+  const lista = [];
+  for(let n=pagas+1, i=0; n<=total; n++, i++){
+    let v = cada;
+    // valor total: a última parcela acerta os centavos da divisão
+    if(_parcTipo==='total' && n===total) v = r2(val - cada*(total-1));
+    lista.push({ n, idx:ini+i, valor:v });
+  }
+  return { total, pagas, cada, lista };
+}
+function parcAtualizarResumo(){
+  const box = document.getElementById('parc-resumo');
+  if(!box) return;
+  const val = parseFloat(document.getElementById('modal-fixo-valor').value) || 0;
+  const pl = calcParcelas(val);
+  if(pl.erro){ box.textContent = pl.erro; box.classList.add('vazio'); return; }
+  box.classList.remove('vazio');
+  const pri = pl.lista[0], ult = pl.lista[pl.lista.length-1];
+  box.innerHTML = `<b>${pl.lista.length}x de ${fmt(pl.cada)}</b> · de ${mesCurto(pri.idx)} a ${mesCurto(ult.idx)}` +
+    (pl.pagas ? `<br><span>Começa na parcela ${pri.n}/${pl.total}</span>` : '');
+}
+window.parcAtualizarResumo = parcAtualizarResumo;
+function parcSyncChips(){
+  document.querySelectorAll('#parc-tipo .cofre-quem-op').forEach(b=>b.classList.toggle('ativo', b.dataset.v===_parcTipo));
+  document.querySelectorAll('#parc-inicio .cofre-quem-op').forEach(b=>b.classList.toggle('ativo', b.dataset.v===_parcInicio));
+  const lblDisp = document.getElementById('parc-val-lbl');
+  if(lblDisp) lblDisp.textContent = _parcTipo==='total' ? 'Valor total da compra' : 'Valor de cada parcela';
+  parcAtualizarResumo();
+}
+window.parcSetTipo   = function(v){ _parcTipo = v; parcSyncChips(); };
+window.parcSetInicio = function(v){ _parcInicio = v; parcSyncChips(); };
+window.parcToggle = function(){
+  const on = document.getElementById('parc-on').checked;
+  document.getElementById('parc-box').style.display = on ? '' : 'none';
+  document.getElementById('parc-val-lbl').style.display = on ? '' : 'none';
+  document.getElementById('modal-fixo-btn').textContent = on ? 'Lançar parcelas' : 'Adicionar conta';
+  if(on){ parcSyncChips(); if(!document.getElementById('parc-total').value) setTimeout(()=>document.getElementById('parc-total').focus(), 50); }
+};
+// Prepara o modal da conta: criando (mostra "É parcelada?") ou editando uma parcela (mostra quitar/apagar)
+function parcPrepararModal(f){
+  const tog = document.getElementById('parc-toggle-wrap'), ed = document.getElementById('parc-edit');
+  document.getElementById('parc-on').checked = false;
+  document.getElementById('parc-box').style.display = 'none';
+  document.getElementById('parc-val-lbl').style.display = 'none';
+  if(!f){
+    tog.style.display = '';
+    ed.style.display = 'none';
+    _parcTipo = 'total'; _parcInicio = 'este';
+    document.getElementById('parc-total').value = '';
+    document.getElementById('parc-pagas').value = '';
+    return;
+  }
+  tog.style.display = 'none';
+  if(f.parc){
+    const irmas = (_dados.fixos||[]).filter(x=>x.parc && x.parc.id===f.parc.id);
+    const ultIdx = Math.max(...irmas.map(x=>mesParaIndice(x.mes)));
+    const depois = irmas.filter(x=>mesParaIndice(x.mes) > mesParaIndice(f.mes));
+    document.getElementById('parc-edit-t').textContent = `💳 Parcela ${f.parc.n} de ${f.parc.t}`;
+    document.getElementById('parc-edit-s').textContent = depois.length
+      ? `Faltam mais ${depois.length} depois desta (${fmt(_somaV(depois))}) · última em ${mesCurto(ultIdx)}`
+      : 'Esta é a última parcela 🎉';
+    document.getElementById('parc-quitar').style.display = depois.length ? '' : 'none';
+    ed.style.display = '';
+  } else ed.style.display = 'none';
+}
+// Quitar: marca esta como paga e apaga as parcelas dos meses seguintes
+window.quitarParcelas = function(){
+  const f = (_dados.fixos||[]).find(x=>x._key===_editFixoKey);
+  if(!f || !f.parc) return;
+  const idx = mesParaIndice(f.mes);
+  const depois = (_dados.fixos||[]).filter(x=>x.parc && x.parc.id===f.parc.id && mesParaIndice(x.mes) > idx);
+  confirmarAcao({
+    titulo:'Quitar a compra?',
+    msg:`Esta parcela fica como paga e as ${depois.length} seguintes (${fmt(_somaV(depois))}) saem dos próximos meses. Se pagou com desconto, edite o valor desta parcela.`,
+    textoBotao:'Quitar',
+    onConfirm: async ()=>{
+      const ups = { [`${f._key}/pago`]: true };
+      depois.forEach(x=>{ ups[x._key] = null; });
+      await update(ref(db,`grupos/${grupoCode}/fixos`), ups);
+      fecharModalFixo(); haptic(60);
+      showToast('Compra quitada! 🎉');
+    }
+  });
+};
+// Apagar a compra inteira (lançou errado): remove todas as parcelas dela
+window.apagarCompraParcelada = function(){
+  const f = (_dados.fixos||[]).find(x=>x._key===_editFixoKey);
+  if(!f || !f.parc) return;
+  const todas = (_dados.fixos||[]).filter(x=>x.parc && x.parc.id===f.parc.id);
+  confirmarAcao({
+    titulo:'Apagar a compra inteira?',
+    msg:`As ${todas.length} parcelas de "${f.nome}" serão removidas de todos os meses, inclusive as já pagas.`,
+    textoBotao:'Apagar tudo',
+    onConfirm: async ()=>{
+      const ups = {}; todas.forEach(x=>{ ups[x._key] = null; });
+      await update(ref(db,`grupos/${grupoCode}/fixos`), ups);
+      fecharModalFixo();
+      showToast('Compra apagada');
+    }
+  });
+};
+// Do "Gastei": leva o que já foi digitado pro lançamento parcelado
+window.gasteiParcelado = function(){
+  const val  = parseFloat(document.getElementById('modal-valor').value) || 0;
+  const desc = document.getElementById('modal-desc').value.trim();
+  const cat  = _modalCat;
+  fecharModal();
+  setTimeout(()=>{
+    abrirCriarFixo();
+    if(!document.getElementById('modal-fixo').classList.contains('show')) return;
+    document.getElementById('modal-fixo-titulo').textContent = '💳 Compra parcelada';
+    document.getElementById('modal-fixo-nome').value = desc;
+    if(val > 0) numpadFixoSet(val);
+    if(cat && getAllCats()[cat]){ _fixoCat = cat; renderModalCatsFixo(); }
+    document.getElementById('parc-on').checked = true;
+    parcToggle();
+  }, 260);
+};
+
+// Cartão "Já comprometido": quanto dos próximos meses já está preso em parcelas
+function renderCompromisso(){
+  const el = document.getElementById('parc-compromisso');
+  if(!el) return;
+  const agora = mesParaIndice(getML());
+  let parcs = (_dados.fixos||[]).filter(f=>f.parc && !fixoPausado(f) && mesParaIndice(f.mes) >= agora);
+  if(modoApp !== 'solo' && membroAtivo && membroAtivo !== 'todos') parcs = parcs.filter(f=>f.pid===membroAtivo);
+  if(!parcs.length){ el.style.display = 'none'; return; }
+  const porMes = {};
+  parcs.forEach(f=>{ const i = mesParaIndice(f.mes); porMes[i] = (porMes[i]||0) + (Number(f.valor)||0); });
+  const ult = Math.max(...Object.keys(porMes).map(Number));
+  const meses = [];
+  for(let i=agora; i<=ult && meses.length<6; i++) meses.push(i);
+  const max = Math.max(...meses.map(i=>porMes[i]||0)) || 1;
+  const compras = new Set(parcs.map(f=>f.parc.id)).size;
+  el.innerHTML = `
+    <div class="comp-h"><span>💳 Já comprometido em parcelas</span><span>${compras} compra${compras>1?'s':''}</span></div>
+    <div class="comp-barras">${meses.map(i=>`
+      <div class="comp-col${i===agora?' atual':''}">
+        <div class="comp-v">${porMes[i] ? 'R$ '+Math.round(porMes[i]).toLocaleString('pt-BR') : '—'}</div>
+        <div class="comp-bar"><i style="height:${Math.max(4, Math.round((porMes[i]||0)/max*100))}%"></i></div>
+        <div class="comp-m">${i===agora?'este mês':mesCurto(i)}</div>
+      </div>`).join('')}
+    </div>
+    <div class="comp-livre">🔓 Livre de todas as parcelas em <b>${MESES[(ult+1)%12].toLowerCase()} de ${Math.floor((ult+1)/12)}</b></div>`;
+  el.style.display = '';
 }
 
 window.fecharModalFixo = function(){
@@ -2622,6 +2807,20 @@ window.confirmarFixo = async function(){
   if(_editFixoKey){
     await update(ref(db,`grupos/${grupoCode}/fixos/${_editFixoKey}`), {nome, valor:val, dia, cat:_fixoCat});
     showToast('Conta atualizada! ✓');
+  } else if(document.getElementById('parc-on').checked){
+    const pl = calcParcelas(val);
+    if(pl.erro){ showToast(pl.erro,'error'); return; }
+    const pidFixo = (modoApp !== 'solo' && membroAtivo && membroAtivo !== 'todos') ? membroAtivo : meuPerfil;
+    const id = push(ref(db,`grupos/${grupoCode}/fixos`)).key;
+    const novos = {};
+    pl.lista.forEach(p=>{
+      novos[push(ref(db,`grupos/${grupoCode}/fixos`)).key] = {
+        pid:pidFixo, nome, valor:p.valor, dia, cat:_fixoCat, pago:false,
+        mes:mesDeIndice(p.idx), ts:Date.now(), parc:{ n:p.n, t:pl.total, id }
+      };
+    });
+    await update(ref(db,`grupos/${grupoCode}/fixos`), novos);
+    showToast(`${pl.lista.length} parcela${pl.lista.length>1?'s':''} lançada${pl.lista.length>1?'s':''}! 💳`);
   } else {
     const pidFixo = (modoApp !== 'solo' && membroAtivo && membroAtivo !== 'todos') ? membroAtivo : meuPerfil;
     await push(ref(db,`grupos/${grupoCode}/fixos`),{
@@ -3235,7 +3434,7 @@ function renderFixos(){
           </svg>`:''}
         </div>
         <div class="fixo-info" ${editAttr}>
-          <div class="fixo-nome ${f.pago?'riscado':''}">${esc(f.nome)}</div>
+          <div class="fixo-nome ${f.pago?'riscado':''}">${esc(f.nome)}${f.parc?` <span class="parc-badge">${f.parc.n}/${f.parc.t}</span>`:''}</div>
           <div class="fixo-sub">
             <span style="color:${membro.cor};font-weight:600">${esc(membro.nome)}</span>
             ${f.dia ? ` · <span class="cat-inline">dia ${f.dia}</span>` : ''}
@@ -3255,12 +3454,14 @@ function renderFixos(){
     lista.innerHTML += `<div class="fixo-pausa-h">⏸ Fora deste mês (voltam no próximo)</div>` + pausados.map(f=>{
       const membro = membros.find(m=>m.id===f.pid)||{nome:'?', cor:'#888'};
       return `<div class="fixo-item pausado" onclick="abrirRevisarFixos()" style="cursor:pointer">
-        <div class="fixo-info"><div class="fixo-nome">${esc(f.nome)}</div>
+        <div class="fixo-info"><div class="fixo-nome">${esc(f.nome)}${f.parc?` <span class="parc-badge">${f.parc.n}/${f.parc.t}</span>`:''}</div>
           <div class="fixo-sub"><span style="color:${membro.cor};font-weight:600">${esc(membro.nome)}</span>${f.dia?` · dia ${esc(f.dia)}`:''}</div></div>
         <div class="fixo-right"><span class="fixo-valor">${fmt(f.valor)}</span></div>
       </div>`;
     }).join('');
   }
+
+  renderCompromisso();
 
   // Barra de progresso
   const progWrap = document.getElementById('fixo-progress-wrap');
@@ -4823,6 +5024,38 @@ html[data-theme="light"] .pd-card{box-shadow:0 1px 2px rgba(20,22,39,.04)}
 .plano-dias{display:flex;gap:6px}
 .plano-dia{flex:1;aspect-ratio:1;max-width:44px;border-radius:50%;border:1.5px solid var(--border2);background:var(--surface2);color:var(--text2);font:700 13px 'Inter',sans-serif;cursor:pointer}
 .plano-dia.ativo{background:var(--pri-grad);border-color:transparent;color:#fff}
+/* Compras parceladas */
+.parc-badge{display:inline-block;font-size:10px;font-weight:700;color:var(--gold);background:rgba(124,58,237,.12);border-radius:6px;padding:1px 6px;margin-left:4px;vertical-align:1px;text-decoration:none}
+.parc-switch{margin:8px 0 4px}
+.parc-switch label{display:flex;align-items:center;gap:10px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:11px 12px;font-size:14px;font-weight:600;color:var(--text);cursor:pointer}
+.parc-switch input{width:18px;height:18px;accent-color:var(--gold-dark)}
+.parc-val-lbl{font-size:11px;font-weight:600;color:var(--text2);text-align:center;margin-top:6px;text-transform:uppercase;letter-spacing:.6px}
+.parc-chips{flex-wrap:nowrap}
+.parc-chips .cofre-quem-op{flex:1;justify-content:center;min-width:0}
+.parc-linha{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.parc-resumo{margin-top:10px;background:rgba(124,58,237,.1);color:var(--text);border-radius:12px;padding:10px 12px;font-size:13px;text-align:center}
+.parc-resumo span{color:var(--text2);font-size:12px}
+.parc-resumo.vazio{background:var(--surface2);color:var(--text3)}
+.parc-edit{background:rgba(124,58,237,.08);border:1px solid rgba(124,58,237,.25);border-radius:14px;padding:12px;margin:8px 0 6px}
+.parc-edit-t{font-weight:700;font-size:14px;color:var(--gold)}
+.parc-edit-s{font-size:12px;color:var(--text2);margin-top:2px}
+.parc-edit-btns{display:flex;gap:8px;margin-top:10px}
+.parc-edit-btns button{flex:1;border:none;border-radius:10px;padding:9px 6px;font:600 12px 'Inter',sans-serif;cursor:pointer;background:var(--pri-grad);color:#fff}
+.parc-edit-btns button.perigo{background:transparent;color:var(--red);border:1px solid rgba(229,72,77,.35)}
+.link-parcelado{width:100%;background:none;border:none;color:var(--gold);font:600 13px 'Inter',sans-serif;padding:10px 0 2px;cursor:pointer;text-align:left}
+.comp-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px 12px 10px;margin-top:10px}
+html[data-theme="light"] .comp-card{box-shadow:0 1px 2px rgba(20,22,39,.04)}
+.comp-h{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--text)}
+.comp-h span+span{font-weight:500;color:var(--text3)}
+.comp-barras{display:flex;gap:6px;margin-top:10px;align-items:flex-end}
+.comp-col{flex:1;min-width:0;text-align:center}
+.comp-v{font-size:10px;font-weight:700;color:var(--text2);white-space:nowrap}
+.comp-bar{height:54px;display:flex;align-items:flex-end;margin:4px 0}
+.comp-bar i{display:block;width:100%;border-radius:6px 6px 3px 3px;background:rgba(124,58,237,.35)}
+.comp-col.atual .comp-bar i{background:var(--pri-grad)}
+.comp-col.atual .comp-v{color:var(--gold)}
+.comp-m{font-size:10px;color:var(--text3)}
+.comp-livre{margin-top:8px;font-size:12px;color:var(--in);background:var(--green-bg);border-radius:10px;padding:7px 10px}
 /* Recebi / Gastei */
 .botoes-acao{padding:16px 0 6px}
 .btn-grande{flex-direction:row;justify-content:center;gap:10px;padding:15px 12px;border-radius:16px;box-shadow:none}
@@ -5280,6 +5513,8 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
         </div>
       </div>
 
+      <div class="comp-card" id="parc-compromisso" style="display:none"></div>
+
       <div class="card" style="margin-top:8px">
         <div id="fixos-lista"><div class="empty">Nenhuma conta cadastrada</div></div>
         <div class="fixo-add-wrap">
@@ -5524,6 +5759,20 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
     <label class="modal-label">Nome da conta</label>
     <input type="text" class="modal-input" id="modal-fixo-nome" placeholder="Ex: aluguel, fatura cartão..."/>
 
+    <div class="parc-edit" id="parc-edit" style="display:none">
+      <div class="parc-edit-t" id="parc-edit-t"></div>
+      <div class="parc-edit-s" id="parc-edit-s"></div>
+      <div class="parc-edit-btns">
+        <button type="button" id="parc-quitar" onclick="quitarParcelas()">✓ Quitar as que faltam</button>
+        <button type="button" class="perigo" onclick="apagarCompraParcelada()">🗑 Apagar a compra</button>
+      </div>
+    </div>
+
+    <div class="parc-switch" id="parc-toggle-wrap">
+      <label><input type="checkbox" id="parc-on" onchange="parcToggle()"/> <span>💳 É compra parcelada</span></label>
+    </div>
+
+    <div class="parc-val-lbl" id="parc-val-lbl" style="display:none">Valor total da compra</div>
     <div class="numpad-display" id="numpad-fixo-display">R$ <span id="numpad-fixo-val">0,00</span></div>
     <input type="hidden" id="modal-fixo-valor"/>
 
@@ -5540,6 +5789,26 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
       <button class="numpad-key numpad-back" onclick="numpadFixoBack()">⌫</button>
       <button class="numpad-key" onclick="numpadFixoDigit('0')">0</button>
       <button class="numpad-key numpad-clear" onclick="numpadFixoClear()">C</button>
+    </div>
+
+    <div id="parc-box" style="display:none">
+      <label class="modal-label">O valor acima é</label>
+      <div class="cofre-quem parc-chips" id="parc-tipo" style="display:flex">
+        <button type="button" class="cofre-quem-op" data-v="total" onclick="parcSetTipo('total')">Total da compra</button>
+        <button type="button" class="cofre-quem-op" data-v="cada" onclick="parcSetTipo('cada')">Cada parcela</button>
+      </div>
+      <div class="parc-linha">
+        <div><label class="modal-label">Em quantas vezes?</label>
+          <input type="number" inputmode="numeric" class="modal-input" id="parc-total" min="2" max="72" placeholder="Ex: 10" oninput="parcAtualizarResumo()"/></div>
+        <div><label class="modal-label">Já paguei</label>
+          <input type="number" inputmode="numeric" class="modal-input" id="parc-pagas" min="0" placeholder="0" oninput="parcAtualizarResumo()"/></div>
+      </div>
+      <label class="modal-label">A próxima parcela vence</label>
+      <div class="cofre-quem parc-chips" id="parc-inicio" style="display:flex">
+        <button type="button" class="cofre-quem-op" data-v="este" onclick="parcSetInicio('este')">Neste mês</button>
+        <button type="button" class="cofre-quem-op" data-v="prox" onclick="parcSetInicio('prox')">No mês que vem</button>
+      </div>
+      <div class="parc-resumo" id="parc-resumo"></div>
     </div>
 
     <label class="modal-label">Dia do vencimento (opcional)</label>
@@ -5597,6 +5866,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
     <label class="modal-label">Descrição</label>
     <input type="text" class="modal-input" id="modal-desc" placeholder="Ex: corte cliente, almoço..."/>
     <div id="modal-desc-rapidas" class="desc-rapidas" style="display:none"></div>
+    <button type="button" id="link-parcelado" class="link-parcelado" style="display:none" onclick="gasteiParcelado()">💳 Foi parcelado? Lançar em parcelas ›</button>
 
     <div id="modal-cats-wrap" style="display:none">
       <label class="modal-label">Categoria</label>
