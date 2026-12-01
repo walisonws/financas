@@ -27,6 +27,11 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 .mes-nav button{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;font-size:16px;font-weight:700}
 .mes-nav span{font-weight:700;font-size:15px}
 .wrap{padding:0 16px;margin-top:-76px}
+.filtro{display:flex;gap:6px;margin-top:14px;background:rgba(255,255,255,.14);border-radius:14px;padding:4px}
+.filtro button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 4px;border-radius:10px;color:#fff;font-size:13px;font-weight:600;opacity:.85}
+.filtro button.on{background:#fff;color:var(--pri);opacity:1}
+.filtro .av{width:20px;height:20px;font-size:10px}
+.duo.um{grid-template-columns:1fr}
 .hero{background:linear-gradient(160deg,#5b50f0 0%,#6d3df0 100%);color:#fff;border-radius:22px;padding:18px;box-shadow:0 14px 30px -12px rgba(79,70,229,.55)}
 .hero-top{display:flex;justify-content:space-between;align-items:flex-start}
 .lbl{font-size:12px;opacity:.8}
@@ -124,6 +129,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
     <button class="ic-btn" aria-label="Buscar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
   </div>
   <div class="mes-nav"><button onclick="mudarMes(-1)" aria-label="Mês anterior">‹</button><span id="mes-lbl"></span><button onclick="mudarMes(1)" aria-label="Próximo mês">›</button></div>
+  <div class="filtro" id="filtro"></div>
 </div>
 
 <div class="wrap">
@@ -160,7 +166,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
     </div>
     <div class="sec">Por categoria <a>Limites</a></div>
     <div class="cats" id="g-cats"></div>
-    <div class="sec">Quem gastou</div>
+    <div class="sec" id="g-quem-sec">Quem gastou</div>
     <div class="duo" id="g-duo"></div>
   </section>
 
@@ -231,22 +237,33 @@ function semente(){
     if(w===6&&r()>.4) L.push({t:'g',p:'ela',v:Math.round(150+r()*150),d:'Mercado',c:'Alimentação',ts:d.getTime()});
     if(w===6&&r()>.6) L.push({t:'g',p:'ele',v:Math.round(40+r()*80),d:'Pizza',c:'Lazer',ts:d.getTime()});
   }
-  [['Aluguel',1200,5,'Moradia'],['Luz',180,10,'Moradia'],['Internet',100,15,'Moradia'],['Aluguel cadeira',400,8,'Trabalho'],['Celulares',90,20,'Outros'],['Plano de saúde',320,25,'Saúde']].forEach(f=>F.push({n:f[0],v:f[1],dia:f[2],c:f[3]}));
+  [['Aluguel',1200,5,'Moradia','ele'],['Luz',180,10,'Moradia','ela'],['Internet',100,15,'Moradia','ela'],['Aluguel cadeira',400,8,'Trabalho','ele'],['Aluguel sala studio',350,8,'Trabalho','ela'],['Celulares',90,20,'Outros','ela'],['Plano de saúde',320,25,'Saúde','ele']].forEach(f=>F.push({n:f[0],v:f[1],dia:f[2],c:f[3],p:f[4]}));
   return {L,F,pagos:{},cofre:{nome:'Reserva',emoji:'🏦',alvo:5000,movs:[{p:'ele',v:600,ts:hoje-40*864e5},{p:'ela',v:450,ts:hoje-33*864e5},{p:'ele',v:300,ts:hoje-12*864e5},{p:'ela',v:-100,ts:hoje-6*864e5},{p:'ela',v:250,ts:hoje-2*864e5}]}};
 }
-let DB=JSON.parse(localStorage.getItem('proto_db')||'null');
-if(!DB){DB=semente(); const m=chaveMes(new Date(hoje.getFullYear(),hoje.getMonth()-1)); DB.pagos[m]={0:1,1:1,2:1,3:1,4:1,5:1}; const a=chaveMes(hoje); DB.pagos[a]={};}
-function guardar(){localStorage.setItem('proto_db',JSON.stringify(DB))}
+let DB=JSON.parse(localStorage.getItem('proto_db2')||'null');
+if(!DB){DB=semente(); const m=chaveMes(new Date(hoje.getFullYear(),hoje.getMonth()-1)); DB.pagos[m]={0:1,1:1,2:1,3:1,4:1,5:1,6:1}; const a=chaveMes(hoje); DB.pagos[a]={};}
+function guardar(){localStorage.setItem('proto_db2',JSON.stringify(DB))}
+let filtro=localStorage.getItem('proto_filtro')||'nos';
+const PS=()=>filtro==='nos'?['ele','ela']:[filtro];
+const daVez=x=>filtro==='nos'||x.p===filtro;
+function rFiltro(){
+  document.getElementById('filtro').innerHTML=[['nos','Nós dois'],['ele',P.ele.nome],['ela',P.ela.nome]].map(([k,n])=>`<button class="${filtro===k?'on':''}" onclick="setFiltro('${k}')">${k==='nos'?'':`<span class="av" style="background:${P[k].cor}">${P[k].ini}</span>`}${n}</button>`).join('');
+}
+function setFiltro(k){filtro=k;localStorage.setItem('proto_filtro',k);if(k!=='nos')quem=k;render()}
 function chaveMes(d){return d.getFullYear()+'-'+(d.getMonth()+1)}
 let ver=new Date(hoje.getFullYear(),hoje.getMonth()-(hoje.getDate()<5?1:0),1);
 let segAtual='lanc', tipo='e', quem='ele', telaAtual='mes';
 
-const doMes=(d)=>DB.L.filter(x=>{const t=new Date(x.ts);return t.getFullYear()===d.getFullYear()&&t.getMonth()===d.getMonth()});
-function totais(d){const l=doMes(d);const e=l.filter(x=>x.t==='e').reduce((a,x)=>a+x.v,0);const gd=l.filter(x=>x.t==='g').reduce((a,x)=>a+x.v,0);const pg=DB.pagos[chaveMes(d)]||{};const gf=DB.F.reduce((a,f,i)=>a+(pg[i]?f.v:0),0);return {e,g:gd+gf,gd,gf,l}}
+const doMes=(d)=>DB.L.filter(x=>{const t=new Date(x.ts);return daVez(x)&&t.getFullYear()===d.getFullYear()&&t.getMonth()===d.getMonth()});
+const fixosDaVez=()=>DB.F.map((f,i)=>[f,i]).filter(([f])=>daVez(f));
+function totais(d){const l=doMes(d);const e=l.filter(x=>x.t==='e').reduce((a,x)=>a+x.v,0);const gd=l.filter(x=>x.t==='g').reduce((a,x)=>a+x.v,0);const pg=DB.pagos[chaveMes(d)]||{};const gf=fixosDaVez().reduce((a,[f,i])=>a+(pg[i]?f.v:0),0);return {e,g:gd+gf,gd,gf,l}}
 const ehMesAtual=()=>ver.getFullYear()===hoje.getFullYear()&&ver.getMonth()===hoje.getMonth();
 
 function render(){
   document.getElementById('mes-lbl').textContent=MESES[ver.getMonth()]+' '+ver.getFullYear();
+  rFiltro();
+  document.querySelectorAll('.duo').forEach(d=>d.classList.toggle('um',filtro!=='nos'));
+  document.getElementById('g-quem-sec').style.display=document.getElementById('g-duo').style.display=filtro==='nos'?'':'none';
   ({mes:rMes,gastos:rGastos,cofre:rCofre,hist:rHist})[telaAtual]();
 }
 function rMes(){
@@ -262,12 +279,12 @@ function rMes(){
   // hoje: quem já lançou
   const dRef=ehMesAtual()?hoje:new Date(ver.getFullYear(),ver.getMonth()+1,0);
   document.getElementById('hoje-lbl').textContent=ehMesAtual()?hoje.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric'}):'último dia do mês';
-  document.getElementById('duo').innerHTML=['ele','ela'].map(p=>{
+  document.getElementById('duo').innerHTML=PS().map(p=>{
     const dia=T.l.filter(x=>x.t==='e'&&x.p===p&&new Date(x.ts).toDateString()===dRef.toDateString()).reduce((a,x)=>a+x.v,0);
     const mes=T.l.filter(x=>x.t==='e'&&x.p===p).reduce((a,x)=>a+x.v,0);
     return `<div class="pessoa ${dia?'feito':''}"><div class="p-head"><div class="av" style="background:${P[p].cor}">${P[p].ini}</div><div><div class="p-nome">${P[p].nome}</div><div class="p-st">${dia?'✓ Lançou '+fmt0(dia):'Ainda não lançou'}</div></div></div><div class="p-val">${fmt(mes)}</div><div class="p-sub">entrou no mês</div></div>`;
   }).join('');
-  const pg=DB.pagos[chaveMes(ver)]||{}; const abertas=DB.F.filter((f,i)=>!pg[i]).length;
+  const pg=DB.pagos[chaveMes(ver)]||{}; const abertas=fixosDaVez().filter(([f,i])=>!pg[i]).length;
   const bc=document.getElementById('b-contas'); bc.textContent=abertas; bc.style.display=abertas?'':'none';
   segAtual==='lanc'?rLanc(T):rContas();
 }
@@ -287,15 +304,16 @@ function rLanc(T){
 }
 function rContas(){
   const pg=DB.pagos[chaveMes(ver)]||{};
-  const tot=DB.F.reduce((a,f)=>a+f.v,0), pago=DB.F.reduce((a,f,i)=>a+(pg[i]?f.v:0),0);
+  const FX=fixosDaVez();
+  const tot=FX.reduce((a,[f])=>a+f.v,0), pago=FX.reduce((a,[f,i])=>a+(pg[i]?f.v:0),0);
   document.getElementById('seg-sec').innerHTML=`Pago ${fmt0(pago)} de ${fmt0(tot)}`;
-  const grupos={}; DB.F.forEach((f,i)=>{(grupos[f.c]=grupos[f.c]||[]).push([f,i])});
+  const grupos={}; FX.forEach(([f,i])=>{(grupos[f.c]=grupos[f.c]||[]).push([f,i])});
   let h='';
   for(const [c,arr] of Object.entries(grupos)){
     h+=`<div class="grupo-h"><span><span class="dot" style="background:${(CATS[c]||CATS.Outros)[1]}"></span>${esc(c)}</span><span>${fmt(arr.reduce((a,[f])=>a+f.v,0))}</span></div>`;
     arr.forEach(([f,i])=>{
       let tag=''; if(!pg[i]&&ehMesAtual()){const dd=f.dia-hoje.getDate(); if(dd<0) tag='<span class="tag atr">Atrasada</span>'; else if(dd<=5) tag='<span class="tag prox">'+(dd?'em '+dd+' dias':'hoje')+'</span>';}
-      h+=`<div class="item" onclick="pagar(${i})" style="cursor:pointer"><div class="chk ${pg[i]?'on':''}">${pg[i]?'✓':''}</div><div class="it-t"><div class="it-n" style="${pg[i]?'color:var(--tx3);text-decoration:line-through':''}">${esc(f.n)}${tag}</div><div class="it-s">vence dia ${f.dia}</div></div><div class="it-v">${fmt(f.v)}</div></div>`;
+      h+=`<div class="item" onclick="pagar(${i})" style="cursor:pointer"><div class="chk ${pg[i]?'on':''}">${pg[i]?'✓':''}</div><div class="it-t"><div class="it-n" style="${pg[i]?'color:var(--tx3);text-decoration:line-through':''}">${esc(f.n)}${tag}</div><div class="it-s">vence dia ${f.dia}${filtro==='nos'?' · '+P[f.p].nome:''}</div></div><div class="it-v">${fmt(f.v)}</div></div>`;
     });
   }
   document.getElementById('seg-box').innerHTML='<div class="lista">'+h+'</div>';
@@ -306,21 +324,21 @@ function rGastos(){
   document.getElementById('g-total').textContent=fmt(T.g);
   const d=T.g-ant.g; document.getElementById('g-var').textContent=(d<=0?'▼ ':'▲ ')+fmt(Math.abs(d))+' vs mês passado';
   const pc={}; T.l.filter(x=>x.t==='g').forEach(x=>pc[x.c||'Outros']=(pc[x.c||'Outros']||0)+x.v);
-  const pg=DB.pagos[chaveMes(ver)]||{}; DB.F.forEach((f,i)=>{if(pg[i]) pc[f.c]=(pc[f.c]||0)+f.v});
+  const pg=DB.pagos[chaveMes(ver)]||{}; fixosDaVez().forEach(([f,i])=>{if(pg[i]) pc[f.c]=(pc[f.c]||0)+f.v});
   const max=Math.max(1,...Object.values(pc));
   document.getElementById('g-cats').innerHTML=Object.entries(pc).sort((a,b)=>b[1]-a[1]).map(([c,v])=>{
-    const lim=LIM[c], pct=lim?v/lim*100:v/max*100, cor=lim?(pct>=100?'var(--bad)':pct>=80?'var(--warn)':'var(--ok)'):(CATS[c]||CATS.Outros)[1];
+    const lim=filtro==='nos'?LIM[c]:0, pct=lim?v/lim*100:v/max*100, cor=lim?(pct>=100?'var(--bad)':pct>=80?'var(--warn)':'var(--ok)'):(CATS[c]||CATS.Outros)[1];
     return `<div class="cat-r"><div class="l"><b>${(CATS[c]||CATS.Outros)[0]} ${esc(c)}</b><span>${fmt(v)}${lim?' de '+fmt0(lim):''}</span></div><div class="cat-bar"><i style="width:${Math.min(100,pct)}%;background:${cor}"></i></div></div>`;
   }).join('')||'<div class="vazio">Sem gastos neste mês</div>';
   document.getElementById('g-duo').innerHTML=['ele','ela'].map(p=>{const v=T.l.filter(x=>x.t==='g'&&x.p===p).reduce((a,x)=>a+x.v,0);return `<div class="pessoa"><div class="p-head"><div class="av" style="background:${P[p].cor}">${P[p].ini}</div><div class="p-nome">${P[p].nome}</div></div><div class="p-val neg">${fmt(v)}</div><div class="p-sub">gastos do dia a dia</div></div>`}).join('');
 }
 function rCofre(){
-  const c=DB.cofre, tot=c.movs.reduce((a,m)=>a+m.v,0);
-  document.getElementById('c-total').textContent=fmt(tot);
-  document.getElementById('c-meta').textContent=c.emoji+' '+c.nome+' · meta '+fmt0(c.alvo)+' ('+Math.round(tot/c.alvo*100)+'%)';
+  const c=DB.cofre, tot=c.movs.reduce((a,m)=>a+m.v,0), meu=c.movs.filter(daVez).reduce((a,m)=>a+m.v,0);
+  document.getElementById('c-total').textContent=fmt(meu);
+  document.getElementById('c-meta').textContent=filtro==='nos'?(c.emoji+' '+c.nome+' · meta '+fmt0(c.alvo)+' ('+Math.round(tot/c.alvo*100)+'%)'):('Parte de '+P[filtro].nome+' · total do casal '+fmt(tot));
   document.getElementById('c-barra').style.width=Math.min(100,tot/c.alvo*100)+'%';
-  document.getElementById('c-duo').innerHTML=['ele','ela'].map(p=>{const v=c.movs.filter(m=>m.p===p).reduce((a,m)=>a+m.v,0);return `<div class="pessoa"><div class="p-head"><div class="av" style="background:${P[p].cor}">${P[p].ini}</div><div class="p-nome">${P[p].nome}</div></div><div class="p-val">${fmt(v)}</div><div class="p-sub">${Math.round(v/tot*100)}% do total</div></div>`}).join('');
-  document.getElementById('c-movs').innerHTML=[...c.movs].sort((a,b)=>b.ts-a.ts).map(m=>`<div class="item"><div class="av" style="background:${P[m.p].cor}">${P[m.p].ini}</div><div class="it-t"><div class="it-n">${m.v>0?'Guardou':'Tirou'}</div><div class="it-s">${new Date(m.ts).toLocaleDateString('pt-BR',{day:'numeric',month:'short'})}</div></div><div class="it-v ${m.v>0?'pos':'neg'}">${m.v>0?'+':'−'} ${fmt(Math.abs(m.v))}</div></div>`).join('');
+  document.getElementById('c-duo').innerHTML=PS().map(p=>{const v=c.movs.filter(m=>m.p===p).reduce((a,m)=>a+m.v,0);return `<div class="pessoa"><div class="p-head"><div class="av" style="background:${P[p].cor}">${P[p].ini}</div><div class="p-nome">${P[p].nome}</div></div><div class="p-val">${fmt(v)}</div><div class="p-sub">${Math.round(v/tot*100)}% do total</div></div>`}).join('');
+  document.getElementById('c-movs').innerHTML=c.movs.filter(daVez).sort((a,b)=>b.ts-a.ts).map(m=>`<div class="item"><div class="av" style="background:${P[m.p].cor}">${P[m.p].ini}</div><div class="it-t"><div class="it-n">${m.v>0?'Guardou':'Tirou'}</div><div class="it-s">${new Date(m.ts).toLocaleDateString('pt-BR',{day:'numeric',month:'short'})}</div></div><div class="it-v ${m.v>0?'pos':'neg'}">${m.v>0?'+':'−'} ${fmt(Math.abs(m.v))}</div></div>`).join('');
 }
 function rHist(){
   const rows=[]; for(let i=1;i<=4;i++){const d=new Date(hoje.getFullYear(),hoje.getMonth()-i,1);const T=totais(d);if(T.e) rows.push([d,T])}
