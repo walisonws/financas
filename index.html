@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
-<meta name="theme-color" content="#0e1420"/>
+<meta name="theme-color" content="#4f46e5"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="apple-mobile-web-app-title" content="Grana Pro"/>
 <link rel="manifest" href="manifest.json"/>
 <link rel="apple-touch-icon" href="icon.svg"/>
-<script>try{if(localStorage.getItem('granapro_tema')==='claro')document.documentElement.setAttribute('data-theme','light');}catch(e){}</script>
+<script>try{var _t=localStorage.getItem('granapro_tema');if(_t!=='escuro')document.documentElement.setAttribute('data-theme','light');var _m=document.querySelector('meta[name=theme-color]');if(_m)_m.setAttribute('content',_t==='escuro'?'#1e1438':'#4f46e5');}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet"/>
@@ -758,7 +758,7 @@ function renderNavMembros(){
   nav.style.display = 'flex';
   const tabTodos = `
     <div class="membro-tab ${membroAtivo==='todos'?'active':''}" onclick="setMembroAtivo('todos')">
-      <div class="membro-avatar" style="background:rgba(52,211,153,0.2);color:var(--gold)">👥</div>
+      <div class="membro-avatar" style="background:rgba(124,58,237,0.2);color:var(--gold)">👥</div>
       <span>Todos</span>
     </div>`;
   nav.innerHTML = tabTodos + membros.map(m=>{
@@ -968,7 +968,7 @@ function renderMeu(){
   atualizarBadgesPlano();
   const target = membroAtivo || meuPerfil;
   const isTodos = target === 'todos';
-  const membro = isTodos ? {id:'todos', nome:'Todos', cor:'#34d399'} : membros.find(m=>m.id===target);
+  const membro = isTodos ? {id:'todos', nome:'Todos', cor:'#7c3aed'} : membros.find(m=>m.id===target);
   if(!membro) return;
   const isEu = !isTodos && (target === meuPerfil);
 
@@ -1080,6 +1080,50 @@ function renderMeu(){
     const totalSaidas = gastos.length + fixosPagos.length;
     gastoCountEl.textContent = totalSaidas > 0
       ? `${totalSaidas} saída${totalSaidas!==1?'s':''}` : '';
+  }
+
+  // Saudação no topo
+  const olaEl = document.getElementById('hdr-ola');
+  if(olaEl) olaEl.textContent = meuNome ? `Olá, ${meuNome}` : 'Olá';
+
+  // Barra do cartão: quanto do que entrou já saiu
+  const barWrap = document.getElementById('hero-barra-wrap'), barEl = document.getElementById('hero-barra'), barT = document.getElementById('hero-barra-t');
+  if(barWrap && barEl && barT){
+    if(totalGanho > 0){
+      const pctG = totalGastoReal / totalGanho * 100;
+      barEl.style.width = Math.min(100, pctG) + '%';
+      barEl.classList.toggle('estourou', pctG >= 90);
+      barT.textContent = `Saiu ${Math.round(pctG)}% do que entrou`;
+      barWrap.style.display = barT.style.display = '';
+    } else { barWrap.style.display = barT.style.display = 'none'; }
+  }
+
+  // HOJE: cartões lado a lado mostrando quem já lançou o dia (só casal/família, mês atual)
+  const hojeWrap = document.getElementById('hoje-wrap');
+  if(hojeWrap){
+    const hj = new Date();
+    const ehMesAtual = mesAtivoYear===hj.getFullYear() && mesAtivoIdx===hj.getMonth();
+    if(modoApp !== 'solo' && ehMesAtual && membros.length){
+      const pessoas = isTodos ? membros : [membro];
+      const hojeStr = hj.toDateString();
+      const ganhosMes = filtrarMes(_dados.ganhos);
+      document.getElementById('hoje-dia').textContent = hj.toLocaleDateString('pt-BR',{weekday:'long', day:'numeric'});
+      const duo = document.getElementById('hoje-duo');
+      duo.classList.toggle('um', pessoas.length === 1);
+      duo.innerHTML = pessoas.map(p=>{
+        const doP = ganhosMes.filter(g=>g.pid===p.id);
+        const dia = doP.filter(g=>g.ts && new Date(g.ts).toDateString()===hojeStr).reduce((a,b)=>a+(b.valor||0),0);
+        const mes = doP.reduce((a,b)=>a+(b.valor||0),0);
+        const ini = esc((p.nome||'?')[0].toUpperCase());
+        return `<div class="hoje-card ${dia>0?'feito':''}">
+          <div class="hoje-head"><div class="hoje-av" style="background:${p.cor||'var(--gold)'}">${ini}</div>
+            <div style="min-width:0"><div class="hoje-nome">${esc(p.nome)}</div>
+            <div class="hoje-st">${dia>0 ? '✓ Lançou R$ ' + Math.round(dia).toLocaleString('pt-BR') : 'Ainda não lançou'}</div></div></div>
+          <div class="hoje-val">${fmt(mes)}</div><div class="hoje-sub">entrou no mês</div>
+        </div>`;
+      }).join('');
+      hojeWrap.style.display = '';
+    } else hojeWrap.style.display = 'none';
   }
 
   // BOTÕES — mostrar se for o próprio perfil OU visão Todos (lança no próprio)
@@ -1253,7 +1297,7 @@ window.buscarTx = function(q){
 function renderTodasMovimentacoes(){
   const target = membroAtivo || meuPerfil;
   const isTodos = target === 'todos';
-  const membro = isTodos ? {id:'todos', nome:'Todos', cor:'#34d399'} : membros.find(m=>m.id===target);
+  const membro = isTodos ? {id:'todos', nome:'Todos', cor:'#7c3aed'} : membros.find(m=>m.id===target);
   if(!membro) return;
 
   const filtroMembro = isTodos ? (()=>true) : (x=>x.pid===membro.id);
@@ -1962,7 +2006,7 @@ window.setTema = function(t){
   else document.documentElement.removeAttribute('data-theme');
   try{ localStorage.setItem('granapro_tema', t==='claro'?'claro':'escuro'); }catch(e){}
   const mc = document.querySelector('meta[name="theme-color"]');
-  if(mc) mc.setAttribute('content', t==='claro' ? '#f4f6fb' : '#0e1420');
+  if(mc) mc.setAttribute('content', t==='claro' ? '#4f46e5' : '#1e1438');
   _syncTemaUI();
   if(typeof renderTudo==='function') renderTudo();
 };
@@ -2553,7 +2597,7 @@ function renderResumoGrupo(){
         <div class="rm-saldo" style="color:${saldo>=0?'var(--green)':'var(--red)'}">${fmtSigned(saldo)}</div>
       </div>
       ${incluiFixos ? `<div class="rm-row"><span>Em caixa (início)</span><span style="color:var(--green)">${fmt(caixaM)}</span></div>` : ''}
-      <div class="rm-row"><span>Entradas</span><span style="color:var(--gold)">${fmt(tG)} <small style="color:var(--text3)">(${ganhos.length})</small>${cm.selG}</span></div>
+      <div class="rm-row"><span>Entradas</span><span style="color:var(--in)">${fmt(tG)} <small style="color:var(--text3)">(${ganhos.length})</small>${cm.selG}</span></div>
       <div class="rm-row"><span>Gastos diários</span><span style="color:var(--red)">${fmt(tDiario)} <small style="color:var(--text3)">(${gastos.length})</small>${cm.selD}</span></div>
       ${incluiFixos ? `<div class="rm-row"><span>Fixos pagos</span><span style="color:var(--orange)">${fmt(tFixo)}</span></div>` : ''}
     </div>`;
@@ -2787,7 +2831,7 @@ function renderBarraBalanco(elId, ganhou, gastou){
       <div class="bv-grid">
         <div class="bv-item">
           <div class="bv-label">💰 Ganhou</div>
-          <div class="bv-val" style="color:var(--gold)">${fmt(ganhou)}</div>
+          <div class="bv-val" style="color:var(--in)">${fmt(ganhou)}</div>
           <div class="bv-bar"><div class="bv-fill" style="width:${pctG}%;background:linear-gradient(90deg,var(--gold-light),var(--gold))"></div></div>
         </div>
         <div class="bv-item">
@@ -2974,7 +3018,7 @@ function renderHistorico(){
     return;
   }
   mkBar('chart-hist', hist.map(h=>h.mes).reverse(),[
-    {label:'Renda',         data:hist.map(h=>h.totalGanho).reverse(),        backgroundColor:'rgba(52,211,153,0.7)', borderRadius:6},
+    {label:'Renda',         data:hist.map(h=>h.totalGanho).reverse(),        backgroundColor:'rgba(124,58,237,0.7)', borderRadius:6},
     {label:'Gastos diários',data:hist.map(h=>h.totalGastoDiario||0).reverse(),backgroundColor:'rgba(239,68,68,0.55)',borderRadius:6},
     {label:'Fixos pagos',   data:hist.map(h=>h.totalFixo||0).reverse(),       backgroundColor:'rgba(249,115,22,0.55)',borderRadius:6},
     {label:'Saldo',         data:hist.map(h=>h.saldo).reverse(),              backgroundColor:'rgba(34,197,94,0.6)', borderRadius:6}
@@ -2985,7 +3029,7 @@ function renderHistorico(){
       <button class="hist-del" onclick="delHistorico('${h._key}','${escapar(h.mes)}')">×</button>
       <div class="hist-mes">${h.mes}</div>
       ${(typeof h.totalCaixa === 'number') ? `<div class="hist-row"><span>Em caixa (início)</span><span style="color:var(--green)">${fmt(h.totalCaixa)}</span></div>` : ''}
-      <div class="hist-row"><span>Renda total</span><span style="color:var(--gold);font-weight:600">${fmt(h.totalGanho)}</span></div>
+      <div class="hist-row"><span>Renda total</span><span style="color:var(--in);font-weight:600">${fmt(h.totalGanho)}</span></div>
       <div class="hist-row"><span>Gastos diários</span><span style="color:var(--red)">${fmt(h.totalGastoDiario||0)}</span></div>
       <div class="hist-row"><span>Contas fixas pagas</span><span style="color:var(--orange)">${fmt(h.totalFixo||0)}</span></div>
       <div class="hist-row"><span>Total gasto</span><span style="color:var(--red)">${fmt((h.totalGastoDiario||0)+(h.totalFixo||0))}</span></div>
@@ -3427,7 +3471,7 @@ function renderMeta(){
   let msg = `✅ Faltam ${fmt(restante)} pra atingir`;
   if(pct >= 100){ cor = 'var(--red)'; bgCor = 'rgba(239,68,68,0.08)'; msg = `🚨 Meta estourada em ${fmt(totalGasto - _metaMensal)}`; }
   else if(pct >= 80){ cor = 'var(--orange)'; bgCor = 'rgba(249,115,22,0.08)'; msg = `⚠️ Quase no limite — faltam ${fmt(restante)}`; }
-  else if(pct >= 50){ cor = 'var(--gold)'; bgCor = 'rgba(52,211,153,0.08)'; msg = `💡 Metade da meta usada`; }
+  else if(pct >= 50){ cor = 'var(--gold)'; bgCor = 'rgba(124,58,237,0.08)'; msg = `💡 Metade da meta usada`; }
 
   el.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
@@ -3504,42 +3548,55 @@ init();
 })();
 </script>
 <style>
+/* Tema ESCURO: preto com roxo. (as variáveis --gold* são a cor de destaque do
+   app — o nome ficou da primeira versão dourada; hoje o destaque é roxo) */
 :root{
-  --bg:#0e1420;
-  --surface:#161e2b;
-  --surface2:#1f2937;
-  --surface3:#273244;
-  --border:rgba(148,163,184,0.10);
-  --border2:rgba(148,163,184,0.20);
-  --text:#f1f5f9;
-  --text2:#94a3b8;
-  --text3:#5b6b82;
+  --bg:#0b0b12;
+  --surface:#15151f;
+  --surface2:#1d1d2a;
+  --surface3:#282837;
+  --border:rgba(255,255,255,0.07);
+  --border2:rgba(255,255,255,0.14);
+  --text:#f4f4f8;
+  --text2:#a1a1b5;
+  --text3:#66667c;
+  --text1:#f4f4f8;
   --green:#34d399;
-  --green-bg:rgba(52,211,153,0.10);
+  --green-bg:rgba(52,211,153,0.12);
+  --in:#34d399;
   --red:#f87171;
-  --red-bg:rgba(248,113,113,0.10);
-  --gold:#34d399;
-  --gold-light:#6ee7b7;
-  --gold-dark:#059669;
-  --gold-bg:rgba(52,211,153,0.10);
-  --gold-border:rgba(52,211,153,0.30);
+  --red-bg:rgba(248,113,113,0.12);
+  --gold:#a78bfa;
+  --gold-light:#c4b5fd;
+  --gold-dark:#7c3aed;
+  --gold-bg:rgba(139,92,246,0.14);
+  --gold-border:rgba(139,92,246,0.38);
   --orange:#fb923c;
   --radius:16px;
   --radius-sm:10px;
-  --header-bg:rgba(14,20,32,0.97);
-  --nav-bg:rgba(14,20,32,0.92);
+  --pri-grad:linear-gradient(135deg,#6d28d9 0%,#7c3aed 100%);
+  --hero-grad:linear-gradient(135deg,#3b1d8f 0%,#5b21b6 100%);
+  --hero-card:linear-gradient(160deg,#5b3df0 0%,#6d28d9 100%);
+  --header-bg:var(--hero-grad);
+  --nav-bg:rgba(17,17,26,0.94);
+  --sombra:0 14px 30px -14px rgba(0,0,0,0.7);
 }
 
+/* Tema CLARO: branco com roxo (padrão) */
 html[data-theme="light"]{
-  --bg:#f4f6fb; --surface:#ffffff; --surface2:#eef1f6; --surface3:#e2e8f0;
-  --border:rgba(15,23,42,0.08); --border2:rgba(15,23,42,0.16);
-  --text:#0f172a; --text2:#64748b; --text3:#94a3b8;
-  --green:#059669; --green-bg:rgba(5,150,105,0.10);
-  --red:#dc2626; --red-bg:rgba(220,38,38,0.10);
-  --gold:#059669; --gold-light:#10b981; --gold-dark:#047857;
-  --gold-bg:rgba(16,185,129,0.12); --gold-border:rgba(5,150,105,0.32);
-  --orange:#ea580c;
-  --header-bg:rgba(255,255,255,0.97); --nav-bg:rgba(255,255,255,0.92);
+  --bg:#f3f4f8; --surface:#ffffff; --surface2:#f0f1f6; --surface3:#e6e8f0;
+  --border:rgba(20,22,39,0.08); --border2:rgba(20,22,39,0.15);
+  --text:#141627; --text2:#6b6f85; --text3:#a2a5b8; --text1:#141627;
+  --green:#0f9d6e; --green-bg:rgba(15,157,110,0.10); --in:#0f9d6e;
+  --red:#e5484d; --red-bg:rgba(229,72,77,0.10);
+  --gold:#4f46e5; --gold-light:#7c3aed; --gold-dark:#4338ca;
+  --gold-bg:#eef0ff; --gold-border:rgba(79,70,229,0.30);
+  --orange:#d9730d;
+  --pri-grad:linear-gradient(135deg,#4f46e5 0%,#7c3aed 100%);
+  --hero-grad:linear-gradient(135deg,#4f46e5 0%,#7c3aed 100%);
+  --hero-card:linear-gradient(160deg,#5b50f0 0%,#6d3df0 100%);
+  --header-bg:var(--hero-grad); --nav-bg:rgba(255,255,255,0.96);
+  --sombra:0 14px 30px -12px rgba(79,70,229,0.55);
 }
 
 .tema-pill{flex:1;padding:10px;border-radius:12px;background:var(--surface2);border:1px solid var(--border);color:var(--text2);font-size:14px;font-weight:600;cursor:pointer}
@@ -3595,10 +3652,10 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 /* ── BOAS VINDAS ── */
 #tela-boas-vindas{align-items:center;justify-content:center;padding:40px 24px;background:var(--bg);}
 .bv-logo-wrap{margin-bottom:28px;display:flex;flex-direction:column;align-items:center;gap:14px;}
-.bv-crown{font-size:52px;filter:drop-shadow(0 0 18px rgba(52,211,153,0.5));}
+.bv-crown{font-size:52px;filter:drop-shadow(0 0 18px rgba(124,58,237,0.5));}
 .bv-titulo{
   font-family:'Inter',sans-serif;font-size:36px;font-weight:800;letter-spacing:-1px;
-  background:linear-gradient(135deg,#6ee7b7 0%,#34d399 45%,#059669 100%);
+  background:linear-gradient(135deg,#a78bfa 0%,#7c3aed 55%,#4f46e5 100%);
   -webkit-background-clip:text;-webkit-text-fill-color:transparent;
 }
 .bv-sub{font-size:15px;color:var(--text2);margin-bottom:48px;text-align:center;line-height:1.6;}
@@ -3628,7 +3685,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .inp::placeholder{color:var(--text3);}
 .btn{width:100%;border:none;border-radius:var(--radius-sm);padding:14px;font-size:15px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;transition:opacity 0.2s;}
 .btn:active{opacity:0.8;}
-.btn-gold{background:linear-gradient(135deg,var(--gold-light),var(--gold));color:#052e1f;font-weight:700;}
+.btn-gold{background:linear-gradient(135deg,var(--gold-light),var(--gold));color:#fff;font-weight:700;}
 .btn-green{background:var(--green);color:#020d05;font-weight:700;}
 .btn-ghost{background:var(--surface2);color:var(--text2);}
 .codigo-box{background:var(--surface2);border-radius:var(--radius-sm);padding:16px;text-align:center;margin:12px 0;border:1px solid var(--gold-border);}
@@ -3651,7 +3708,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 }
 .app-logo{
   font-family:'Inter',sans-serif;font-size:22px;font-weight:800;letter-spacing:-0.5px;
-  background:linear-gradient(135deg,#6ee7b7 0%,#34d399 60%,#059669 100%);
+  background:linear-gradient(135deg,#a78bfa 0%,#7c3aed 60%,#4f46e5 100%);
   -webkit-background-clip:text;-webkit-text-fill-color:transparent;
 }
 .header-right{display:flex;align-items:center;gap:8px;}
@@ -3703,7 +3760,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .nav-btn.active{color:var(--gold);}
 .nav-btn.active::before{
   content:'';position:absolute;inset:3px 6px;
-  background:rgba(52,211,153,0.1);border-radius:12px;
+  background:rgba(124,58,237,0.1);border-radius:12px;
 }
 .nav-icon{font-size:20px;line-height:1;position:relative;}
 .nav-label{font-size:10px;font-weight:600;position:relative;}
@@ -3724,7 +3781,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 /* cards */
 .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:12px;}
 .card-title{font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:0.7px;margin-bottom:14px;}
-.card-gold{border-color:var(--gold-border);background:linear-gradient(135deg,var(--surface) 0%,rgba(52,211,153,0.04) 100%);}
+.card-gold{border-color:var(--gold-border);background:linear-gradient(135deg,var(--surface) 0%,rgba(124,58,237,0.04) 100%);}
 
 /* métricas */
 .metrics-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
@@ -3787,7 +3844,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .fixo-add-wrap .add-row{margin-top:0;padding-top:0;border-top:none;}
 .fixo-add-wrap .inp{margin-bottom:0;padding:10px 12px;font-size:14px;}
 .btn-add{
-  background:linear-gradient(135deg,var(--gold-light),var(--gold));color:#052e1f;
+  background:linear-gradient(135deg,var(--gold-light),var(--gold));color:#fff;
   border:none;border-radius:var(--radius-sm);padding:10px 16px;font-size:13px;font-weight:700;
   cursor:pointer;white-space:nowrap;
 }
@@ -3926,7 +3983,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 .toast.toast-error{background:var(--red-bg);border-color:var(--red);color:var(--red);}
 .toast.toast-undo{display:flex;align-items:center;gap:12px;white-space:normal;padding:10px 16px;}
-.toast-undo-btn{background:var(--gold);color:#052e1f;border:none;border-radius:20px;padding:4px 12px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;flex-shrink:0;}
+.toast-undo-btn{background:var(--gold);color:#fff;border:none;border-radius:20px;padding:4px 12px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;flex-shrink:0;}
 
 /* empty */
 .empty{font-size:14px;color:var(--text3);padding:12px 0;text-align:center;}
@@ -4026,14 +4083,14 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .banner-plano.free{background:var(--surface2);}
 .banner-plano.trial{background:rgba(34,197,94,0.08);border-color:rgba(34,197,94,0.25);color:var(--text2);}
 .banner-plano.vencido{background:rgba(239,68,68,0.08);border-color:rgba(239,68,68,0.3);color:var(--text2);}
-.banner-btn{background:var(--gold);color:#052e1f;border:none;border-radius:8px;padding:6px 12px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;}
+.banner-btn{background:var(--gold);color:#fff;border:none;border-radius:8px;padding:6px 12px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;}
 .banner-btn:active{transform:scale(0.95);}
 .pro-feat{font-size:13px;color:var(--text1);padding:5px 0;}
 .lock-overlay{position:relative;}
 .lock-overlay::after{
   content:'👑 Pro';
   position:absolute;top:8px;right:8px;
-  background:var(--gold);color:#052e1f;
+  background:var(--gold);color:#fff;
   font-size:10px;font-weight:700;padding:3px 8px;border-radius:8px;
   pointer-events:none;
 }
@@ -4052,7 +4109,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .btn-grande:active{transform:scale(0.97);}
 .btn-recebi{
   background:linear-gradient(135deg,#6ee7b7 0%,#34d399 100%);
-  color:#052e1f;box-shadow:0 8px 22px rgba(52,211,153,0.28);
+  color:#052e1f;box-shadow:0 8px 22px rgba(124,58,237,0.28);
 }
 .btn-gastei{
   background:linear-gradient(135deg,#ff8585 0%,#ef4444 100%);
@@ -4136,7 +4193,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .tx-valor{font-size:14px;font-weight:700;}
 .cat-inline{color:var(--text3);font-size:10.5px;font-weight:500;letter-spacing:0.1px;}
 .fixo-status{display:inline-block;font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:5px;margin-left:5px;vertical-align:middle;}
-.pago-badge{background:rgba(52,211,153,0.14);color:var(--gold);}
+.pago-badge{background:rgba(124,58,237,0.14);color:var(--gold);}
 .pend-badge{background:rgba(249,115,22,0.10);color:var(--orange);}
 .tx-valor.in{color:var(--gold);}
 .tx-valor.out{color:var(--red);}
@@ -4245,7 +4302,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
   font-size:15px;font-weight:700;cursor:pointer;font-family:'Inter',sans-serif;
 }
 .modal-btn-cancel{background:var(--surface2);color:var(--text2);}
-.modal-btn-confirm.in{background:linear-gradient(135deg,#6ee7b7,#34d399);color:#052e1f;}
+.modal-btn-confirm.in{background:linear-gradient(135deg,#34d399,#10b981);color:#052e1f;}
 .modal-btn-confirm.out{background:linear-gradient(135deg,#ff8585,#ef4444);color:#1a0303;}
 
 /* ── STAGGER ANIMAÇÃO NOS CARDS ── */
@@ -4318,7 +4375,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .mini-card-count{
   font-size:10px;color:var(--text3);margin-top:3px;font-weight:500;min-height:14px;
 }
-.mini-card.entrou .mini-card-count{color:rgba(52,211,153,0.55);}
+.mini-card.entrou .mini-card-count{color:rgba(124,58,237,0.55);}
 
 /* ── ESTADO VAZIO ── */
 .empty-state-wrap{
@@ -4392,6 +4449,103 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
   to{transform:translateY(0);opacity:1}
 }
 .modal-card{animation:slideUp 0.26s cubic-bezier(0.34,1.3,0.64,1);}
+
+/* ═══════════════════════════════════════════════════════
+   VISUAL NOVO (dez/2026) — mesmo layout do protótipo:
+   topo roxo, cartão "Sobrou no mês", cartões "Hoje",
+   cartões brancos/escuros arredondados e menu com ícones.
+═══════════════════════════════════════════════════════ */
+body{-webkit-font-smoothing:antialiased}
+/* topo */
+.app-header{display:block;position:relative;background:var(--header-bg);color:#fff;padding:max(44px,env(safe-area-inset-top)) 18px 16px;border-bottom:none;border-radius:0 0 26px 26px}
+.hdr-top{display:flex;justify-content:space-between;align-items:center}
+.hdr-ola{font-size:13px;color:rgba(255,255,255,.8);font-weight:500}
+.app-logo{font-size:24px;font-weight:800;letter-spacing:-.5px;background:none;-webkit-text-fill-color:#fff;color:#fff}
+.header-right{gap:10px}
+.code-badge{width:38px;height:38px;background:rgba(255,255,255,.18);color:#fff;font-size:17px}
+.code-badge:hover{background:rgba(255,255,255,.28);color:#fff}
+.sync-dot{border:2px solid rgba(255,255,255,.9);width:10px;height:10px;box-shadow:none}
+.app-header .mes-nav{display:flex;align-items:center;gap:10px;margin-top:14px}
+.mes-arrow{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;opacity:1;font-size:18px;padding:0;display:flex;align-items:center;justify-content:center}
+.mes-arrow:active{opacity:.6}
+.header-mes{color:#fff;font-size:15px;font-weight:700;min-width:0;text-align:left}
+#nav-membros{margin-top:14px;padding:4px;gap:4px;background:rgba(255,255,255,.14);border-radius:14px;border-bottom:none}
+.membro-tab{flex:1;justify-content:center;background:transparent;border:none;color:#fff;padding:7px 8px;border-radius:10px;font-weight:600;opacity:.9}
+.membro-tab.active{background:#fff;color:#4c1d95;border:none;opacity:1}
+.membro-avatar{width:22px;height:22px;font-size:10px}
+.membro-tab:not(.active) .membro-avatar{background:rgba(255,255,255,.92)!important}
+.membro-x{background:rgba(255,255,255,.2);color:#fff}
+.membro-tab.active .membro-x{background:var(--red-bg);color:var(--red)}
+/* seções */
+.section{padding:14px 16px 0}
+.sec-header{padding:6px 2px 12px}
+#sec-meu .saldo-hero{margin-top:2px}
+/* cartão Sobrou no mês */
+.saldo-hero{background:var(--hero-card);color:#fff;border-radius:22px;padding:18px;margin:16px 0 4px;text-align:left;border:none;box-shadow:var(--sombra)}
+.saldo-label{color:rgba(255,255,255,.82);text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:500;margin-bottom:2px}
+.saldo-valor{font-size:34px;letter-spacing:-1px;background:none;-webkit-text-fill-color:#fff;color:#fff;margin:2px 0 8px}
+.saldo-valor.negativo{background:none;-webkit-text-fill-color:#fecaca;color:#fecaca}
+.mensagem-status,.mensagem-status.alerta{background:rgba(255,255,255,.16);color:#fff;border:none;font-size:12px;max-width:100%}
+.mensagem-status.perigo{background:rgba(239,68,68,.35);color:#fff;border:none}
+#saldo-comparacao,#saldo-comparacao span{color:#fff!important;opacity:.95}
+.previsao-mes{color:rgba(255,255,255,.85)}
+.previsao-mes strong{color:#fff}
+#caixa-linha{margin-top:10px;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.16);font-size:13px;font-weight:600;color:#fff;cursor:pointer}
+.saldo-hero .cards-resumo{background:rgba(255,255,255,.12);border-radius:14px;padding:12px;margin-top:14px;gap:10px}
+.saldo-hero .mini-card,.saldo-hero .mini-card.entrou{background:transparent;border:none;padding:0;cursor:pointer;border-radius:0}
+.saldo-hero .mini-card-label,.saldo-hero .mini-card.entrou .mini-card-label{color:rgba(255,255,255,.82);text-transform:none;letter-spacing:0;font-size:12px;font-weight:500;margin-bottom:2px}
+.saldo-hero .mini-card-valor,.saldo-hero .mini-card.entrou .mini-card-valor,.saldo-hero .mini-card.saiu .mini-card-valor{color:#fff;font-size:17px;font-weight:800}
+.saldo-hero .mini-card.saiu{text-align:right}
+.saldo-hero .mini-card-count,.saldo-hero .mini-card.entrou .mini-card-count{color:rgba(255,255,255,.7)}
+.hero-barra{height:7px;border-radius:5px;background:rgba(255,255,255,.22);margin-top:10px;overflow:hidden}
+.hero-barra i{display:block;height:100%;border-radius:5px;background:#fff;transition:width .5s ease}
+.hero-barra i.estourou{background:#fca5a5}
+.hero-barra-t{font-size:12px;color:rgba(255,255,255,.85);margin-top:6px}
+/* títulos pequenos de seção */
+.sec-mini{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;letter-spacing:.8px;color:var(--text3);text-transform:uppercase;margin:18px 4px 8px}
+.sec-mini span+span{text-transform:none;letter-spacing:0;font-weight:600}
+.section-titulo{font-size:11px;font-weight:700;letter-spacing:.8px;color:var(--text3);text-transform:uppercase;padding:18px 4px 8px}
+.section-titulo .expandir-btn{text-transform:none;letter-spacing:0}
+/* Hoje */
+.hoje-duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hoje-duo.um{grid-template-columns:1fr}
+.hoje-card{background:var(--surface);border:1.5px solid var(--border2);border-radius:16px;padding:12px;min-width:0}
+.hoje-card.feito{border-color:var(--green);background:var(--green-bg)}
+.hoje-head{display:flex;align-items:center;gap:8px}
+.hoje-av{width:30px;height:30px;border-radius:50%;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.hoje-nome{font-weight:700;font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hoje-st{font-size:11px;color:var(--text2)}
+.hoje-card.feito .hoje-st{color:var(--green);font-weight:600}
+.hoje-val{font-size:18px;font-weight:800;margin-top:10px;letter-spacing:-.3px;color:var(--text)}
+.hoje-sub{font-size:11px;color:var(--text2)}
+/* Recebi / Gastei */
+.botoes-acao{padding:16px 0 6px}
+.btn-grande{flex-direction:row;justify-content:center;gap:10px;padding:15px 12px;border-radius:16px;box-shadow:none}
+.btn-recebi{background:linear-gradient(135deg,#10b981 0%,#0f9d6e 100%);color:#fff;box-shadow:none}
+.btn-gastei{background:linear-gradient(135deg,#f0646a 0%,#e5484d 100%);color:#fff;box-shadow:none}
+.btn-icon{font-size:20px}
+.btn-titulo{font-size:16px}
+.btn-sub{display:none}
+/* cartões */
+.card,.tx-card,.gastos-card,.cofre-card,.cofre-novo{border-radius:16px;border-color:var(--border)}
+html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme="light"] .gastos-card,html[data-theme="light"] .cofre-card,html[data-theme="light"] .hoje-card:not(.feito){box-shadow:0 1px 2px rgba(20,22,39,.04)}
+.card-gold{background:var(--surface)}
+/* entradas em verde (destaque roxo fica pros botões e realces) */
+.tx-icon-circle.in{background:var(--green-bg);color:var(--in)}
+.tx-valor.in{color:var(--in)}
+.modal-titulo.in{color:var(--in)}
+.metric.au .metric-label,.metric.au .metric-value{color:var(--in)}
+.mini-card.entrou{background:var(--green-bg);border-color:transparent}
+.mini-card.entrou .mini-card-valor,.mini-card.entrou .mini-card-label{color:var(--in)}
+/* menu de baixo */
+.bottom-nav{background:var(--nav-bg);border-top:1px solid var(--border);padding:8px 0 max(10px,env(safe-area-inset-bottom))}
+.nav-btn{gap:3px;color:var(--text3)}
+.nav-btn.active{color:var(--gold)}
+.nav-btn.active::before{display:none}
+.nav-icon svg{width:23px;height:23px;display:block}
+.nav-label{font-size:11px}
+/* botões de destaque com o degradê roxo */
+.btn-gold,.banner-btn,.toast-undo-btn{background:var(--pri-grad);color:#fff}
 </style>
 </head>
 <body>
@@ -4486,20 +4640,26 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 
     <!-- Header fixo com nome do app (sempre "Grana Pro") -->
     <div class="app-header">
-      <div class="app-logo">Grana Pro</div>
-      <div class="header-right">
-        <div class="mes-nav">
-          <button class="mes-arrow" onclick="mesAnterior()">&#8249;</button>
-          <span class="header-mes" id="header-mes"></span>
-          <button class="mes-arrow" onclick="mesPosterior()">&#8250;</button>
+      <div class="hdr-top">
+        <div>
+          <div class="hdr-ola" id="hdr-ola">Olá</div>
+          <div class="app-logo">Grana Pro</div>
         </div>
-        <div class="sync-dot"></div>
-        <div class="code-badge" onclick="abrirConfiguracoes()">⚙️</div>
+        <div class="header-right">
+          <div class="sync-dot" title="Sincronizado"></div>
+          <button class="code-badge" onclick="abrirConfiguracoes()" aria-label="Configurações">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+          </button>
+        </div>
       </div>
+      <div class="mes-nav">
+        <button class="mes-arrow" onclick="mesAnterior()" aria-label="Mês anterior">&#8249;</button>
+        <span class="header-mes" id="header-mes"></span>
+        <button class="mes-arrow" onclick="mesPosterior()" aria-label="Próximo mês">&#8250;</button>
+      </div>
+      <!-- Nav membros (só grupo) -->
+      <div id="nav-membros"></div>
     </div>
-
-    <!-- Nav membros (só grupo) -->
-    <div id="nav-membros"></div>
 
     <!-- ══════════════════════════════════
          ABA INÍCIO (antiga "Meu")
@@ -4528,9 +4688,30 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
         <div class="mensagem-status" id="msg-status">Comece lançando uma entrada</div>
         <div id="saldo-comparacao" style="display:none;margin-top:8px;font-size:12px;font-weight:600;opacity:0.85"></div>
         <div id="previsao-mes" class="previsao-mes" style="display:none"></div>
-        <div id="caixa-linha" onclick="abrirEditarCaixa()" style="margin-top:12px;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:rgba(52,211,153,0.12);border:1px solid rgba(52,211,153,0.35);font-size:13px;font-weight:600;color:var(--gold);cursor:pointer">
+        <div id="caixa-linha" onclick="abrirEditarCaixa()">
           💰 Em caixa: <strong id="caixa-valor">R$ 0,00</strong><span id="caixa-edit-ic" style="opacity:0.7">✏️</span>
         </div>
+        <!-- ENTROU / SAIU (dentro do cartão, como no protótipo) -->
+        <div class="cards-resumo">
+          <div class="mini-card entrou" onclick="toggleEntrouSaiu('entrou')">
+            <div class="mini-card-label">Entrou ›</div>
+            <div class="mini-card-valor" id="meu-ganho">R$ 0</div>
+            <div class="mini-card-count" id="meu-ganho-count"></div>
+          </div>
+          <div class="mini-card saiu" onclick="toggleEntrouSaiu('saiu')">
+            <div class="mini-card-label">Saiu ›</div>
+            <div class="mini-card-valor" id="meu-gasto-total">R$ 0</div>
+            <div class="mini-card-count" id="meu-gasto-count"></div>
+          </div>
+        </div>
+        <div class="hero-barra" id="hero-barra-wrap"><i id="hero-barra"></i></div>
+        <div class="hero-barra-t" id="hero-barra-t"></div>
+      </div>
+
+      <!-- HOJE: quem já lançou o dia -->
+      <div id="hoje-wrap" style="display:none">
+        <div class="sec-mini"><span>Hoje</span><span id="hoje-dia"></span></div>
+        <div class="hoje-duo" id="hoje-duo"></div>
       </div>
 
       <!-- BANNER PLANO (free / trial / pro vencido) -->
@@ -4551,26 +4732,6 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
           <div class="btn-titulo">Gastei</div>
           <div class="btn-sub">Lançar saída</div>
         </button>
-      </div>
-
-      <!-- MINI CARDS ENTROU/SAIU -->
-      <div class="cards-resumo">
-        <div class="mini-card entrou" onclick="toggleEntrouSaiu('entrou')">
-          <div style="display:flex;align-items:center;justify-content:space-between">
-            <div class="mini-card-label">Entrou</div>
-            <span style="color:var(--gold);opacity:0.5;font-size:14px;line-height:1">›</span>
-          </div>
-          <div class="mini-card-valor" id="meu-ganho">R$ 0</div>
-          <div class="mini-card-count" id="meu-ganho-count"></div>
-        </div>
-        <div class="mini-card saiu" onclick="toggleEntrouSaiu('saiu')">
-          <div style="display:flex;align-items:center;justify-content:space-between">
-            <div class="mini-card-label">Saiu</div>
-            <span style="color:var(--red);opacity:0.5;font-size:14px;line-height:1">›</span>
-          </div>
-          <div class="mini-card-valor" id="meu-gasto-total">R$ 0</div>
-          <div class="mini-card-count" id="meu-gasto-count"></div>
-        </div>
       </div>
 
       <!-- COFRINHO / META DE ECONOMIA -->
@@ -4869,16 +5030,16 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
   <!-- Bottom nav -->
   <div class="bottom-nav">
     <button class="nav-btn active"  onclick="showSection('meu',0)">
-      <div class="nav-icon">🏠</div><div class="nav-label">Início</div>
+      <div class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></div><div class="nav-label">Início</div>
     </button>
     <button class="nav-btn" onclick="showSection('fixos',1)">
-      <div class="nav-icon">📋</div><div class="nav-label">Contas</div>
+      <div class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div><div class="nav-label">Contas</div>
     </button>
     <button class="nav-btn" onclick="showSection('resumo',2)">
-      <div class="nav-icon">📊</div><div class="nav-label">Resumo</div>
+      <div class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9l7 4"/><circle cx="12" cy="12" r="9"/></svg></div><div class="nav-label">Resumo</div>
     </button>
     <button class="nav-btn" onclick="showSection('historico',3)">
-      <div class="nav-icon">🗂</div><div class="nav-label">Histórico</div>
+      <div class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div><div class="nav-label">Histórico</div>
     </button>
   </div>
 
@@ -4913,7 +5074,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="fecharModalCaixa()">Cancelar</button>
-      <button class="modal-btn" style="background:linear-gradient(135deg,#6ee7b7,#34d399);color:#052e1f" onclick="confirmarCaixa()">Salvar</button>
+      <button class="modal-btn" style="background:var(--pri-grad);color:#fff" onclick="confirmarCaixa()">Salvar</button>
     </div>
   </div>
 </div>
@@ -4947,7 +5108,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
     <button id="btn-apagar-cofre" onclick="apagarCofrinho()" style="display:none;width:100%;background:transparent;border:none;color:var(--red);font-size:13px;padding:8px;cursor:pointer;margin-top:6px">🗑 Apagar cofrinho</button>
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="fecharCofreCfg()">Cancelar</button>
-      <button class="modal-btn" style="background:linear-gradient(135deg,#6ee7b7,#34d399);color:#052e1f" onclick="salvarCofrinho()">Salvar</button>
+      <button class="modal-btn" style="background:var(--pri-grad);color:#fff" onclick="salvarCofrinho()">Salvar</button>
     </div>
   </div>
 </div>
@@ -4961,7 +5122,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
     <div class="rev-resumo" id="rev-resumo"></div>
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="fecharRevisarFixos()">Cancelar</button>
-      <button class="modal-btn" style="background:linear-gradient(135deg,#6ee7b7,#34d399);color:#052e1f" onclick="salvarRevisarFixos()">Salvar</button>
+      <button class="modal-btn" style="background:var(--pri-grad);color:#fff" onclick="salvarRevisarFixos()">Salvar</button>
     </div>
   </div>
 </div>
@@ -4978,7 +5139,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
     <button id="lim-remover" onclick="removerLimiteCat()" style="display:none;width:100%;background:transparent;border:none;color:var(--red);font-size:13px;padding:8px;cursor:pointer;margin-top:6px">🗑 Remover limite</button>
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="fecharLimiteCat()">Cancelar</button>
-      <button class="modal-btn" style="background:linear-gradient(135deg,#6ee7b7,#34d399);color:#052e1f" onclick="salvarLimiteCat()">Salvar</button>
+      <button class="modal-btn" style="background:var(--pri-grad);color:#fff" onclick="salvarLimiteCat()">Salvar</button>
     </div>
   </div>
 </div>
@@ -5006,7 +5167,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
     </div>
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="fecharCofreDep()">Cancelar</button>
-      <button class="modal-btn" style="background:linear-gradient(135deg,#6ee7b7,#34d399);color:#052e1f" onclick="confirmarCofreDeposito()">Confirmar</button>
+      <button class="modal-btn" style="background:var(--pri-grad);color:#fff" onclick="confirmarCofreDeposito()">Confirmar</button>
     </div>
   </div>
 </div>
@@ -5046,7 +5207,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="fecharModalFixo()">Cancelar</button>
-      <button class="modal-btn" id="modal-fixo-btn" style="background:linear-gradient(135deg,#6ee7b7,#34d399);color:#052e1f" onclick="confirmarFixo()">Adicionar conta</button>
+      <button class="modal-btn" id="modal-fixo-btn" style="background:var(--pri-grad);color:#fff" onclick="confirmarFixo()">Adicionar conta</button>
     </div>
   </div>
 </div>
