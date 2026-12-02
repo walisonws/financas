@@ -9,7 +9,8 @@ Repositório: walisonws/financas. Fazer push na `main` publica no GitHub Pages (
 - `prototipo/` — protótipo do visual, com dados de exemplo (separado do app).
 - `sw.js` — service worker. Depois de mudar o app, os usuários precisam fechar e abrir de novo.
 - `docs/` — designs e planos antigos.
-- `.github/workflows/acordar-banco-studio.yml` — despertador do banco do site Studio Lady's (veja abaixo).
+- `.github/workflows/acordar-banco-studio.yml` — **não é do Grana Pro**: só hospeda o despertador do
+  banco do site Studio Lady's (projeto separado, anotações em `Documents\StudioLadys`). Não mexer ao trabalhar no app.
 
 ## Banco (Firebase Realtime Database 10.12.0)
 Tudo fica em `grupos/{codigo}/`:
@@ -50,11 +51,3 @@ Lembrete do DAS do MEI, melhor dia de compra no cartão, ordem para quitar dívi
 Testar com Firebase falso (localStorage `fake_db`) servindo uma cópia do `index.html` localmente,
 nunca no banco real. Depois do push, conferir se o site já tem a mudança antes de avisar.
 Commits em português, curtos.
-
-## Site Studio Lady's (outro projeto)
-https://studio-ladys.vercel.app — site do studio de sobrancelhas. O código **não** está neste computador.
-Banco: Supabase, projeto `studio-ladys` (ref `rgcszjqxqeqqtolkgndv`), plano gratuito.
-O plano gratuito **pausa o banco após 7 dias sem uso**, e aí o site dá erro de banco (dez/2026 aconteceu).
-Solução: reativar o projeto no Supabase (leva alguns minutos). Para evitar, existe o workflow
-`acordar-banco-studio.yml` aqui no repo, que lê `professionals` todo dia às 9h (Fortaleza).
-Atenção: o GitHub desliga workflows agendados se o repositório ficar 60 dias sem commits.
