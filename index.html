@@ -912,6 +912,7 @@ const CAT_INFO = {
   'Compras'    :{emoji:'🛍️', color:'#ec4899'},
   'Moradia'    :{emoji:'🏡', color:'#3b82f6'},
   'Educação'   :{emoji:'📚', color:'#8b5cf6'},
+  'Trabalho'   :{emoji:'✂️', color:'#14b8a6'},
   'Outros'     :{emoji:'📦', color:'#8a7d65'}
 };
 
@@ -931,6 +932,8 @@ function proximaCorLivre(){
 
 // Mapa palavra-chave → categoria (PT-BR, comparado sem acento/minúsculo). Ampliável na mão.
 const CAT_KEYWORDS = {
+  // Trabalho primeiro: "aluguel cadeira" e "material" são do trabalho, não da casa/escola
+  'Trabalho':   ['lamina','gilete','navalha','pomada','henna','pigmento','cera','tinta','descartave','luva','maquininha','cadeira','barbearia','estudio','salao','pinca','linha de sobrancelha','capa de corte','talco','pos barba','pente','tesoura'],
   'Transporte': ['uber','99','taxi','gasolina','combustivel','etanol','alcool','diesel','onibus','metro','passagem','estacionamento','pedagio','moto','corrida'],
   'Alimentação':['mercado','supermercado','ifood','rappi','almoco','janta','jantar','lanche','padaria','restaurante','comida','cafe','pizza','feira','acougue','hortifruti'],
   'Saúde':      ['farmacia','drogaria','remedio','medico','consulta','dentista','exame','plano','academia','psicologo','hospital'],
@@ -1147,6 +1150,7 @@ function renderMeu(){
 
   // PLANO DO DIA — meta de hoje, pode gastar hoje, fechar o dia
   renderPlanoDia(target);
+  renderInsightsMes(target);
 
   // BOTÕES — mostrar se for o próprio perfil OU visão Todos (lança no próprio)
   document.getElementById('botoes-acao').style.display = (isEu || isTodos) ? 'grid' : 'none';
@@ -1997,6 +2001,79 @@ function renderPlanoDia(target){
   el.style.display='';
 }
 
+// ── LUCRO DO TRABALHO + GASTINHOS ───────────────────────────────────────────
+// Lucro: o que entrou menos o que foi gasto na categoria "Trabalho"
+// (gastos do dia + contas do mês, como aluguel da cadeira).
+// Gastinhos: a mesma descrição lançada várias vezes no mês, com valor pequeno.
+function custosTrabalho(pidFn){
+  const g = filtrarMes(_dados.gastos).filter(x=>pidFn(x.pid) && x.cat==='Trabalho');
+  const f = filtrarMes(_dados.fixos).filter(x=>pidFn(x.pid) && x.cat==='Trabalho' && !fixoPausado(x));
+  // Contas entram no lucro quando pagas (igual ao saldo); as que faltam aparecem à parte
+  return { dia:_somaV(g), contas:_somaV(f.filter(x=>x.pago===true)), aPagar:_somaV(f.filter(x=>x.pago!==true)) };
+}
+function gastinhosDoMes(pidFn, extra){
+  const grupos = {};
+  const lista = filtrarMes(_dados.gastos).filter(x=>pidFn(x.pid) && x.cat!=='Trabalho');
+  if(extra) lista.push(extra);
+  lista.forEach(x=>{
+    const k = normalizarTxt(x.nome).trim(); if(!k) return;
+    const gr = grupos[k] = grupos[k] || { nome:x.nome, cat:x.cat, n:0, total:0 };
+    gr.n++; gr.total += Number(x.valor)||0;
+  });
+  return Object.values(grupos)
+    .filter(g=>g.n>=4 && g.total/g.n<=80 && g.total>=60)
+    .sort((a,b)=>b.total-a.total);
+}
+function renderInsightsMes(target){
+  const el = document.getElementById('insights-mes');
+  if(!el) return;
+  const pidFn = target==='todos' ? (()=>true) : (pid=>pid===target);
+  const fmt0 = v => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+  let html = '';
+
+  // Lucro do trabalho
+  const entrou = _somaV(filtrarMes(_dados.ganhos).filter(x=>pidFn(x.pid)));
+  const ct = custosTrabalho(pidFn), custo = ct.dia + ct.contas;
+  if((custo > 0 || ct.aPagar > 0) && entrou > 0){
+    const lucro = entrou - custo, pct = Math.round(custo/entrou*100);
+    const partes = [ct.dia>0 ? `material ${fmt0(ct.dia)}` : '', ct.contas>0 ? `contas pagas ${fmt0(ct.contas)}` : '',
+                    ct.aPagar>0 ? `ainda falta pagar ${fmt0(ct.aPagar)} do trabalho` : ''].filter(Boolean).join(' · ');
+    html += `<div class="ins-bloco">
+      <div class="ins-t">✂️ Lucro do trabalho</div>
+      <div class="ins-lucro${lucro<0?' neg':''}">${lucro<0?'−':''}${fmt0(Math.abs(lucro))}</div>
+      <div class="ins-s">Entrou ${fmt0(entrou)} − custos do trabalho ${fmt0(custo)} <b>(${pct}%)</b></div>
+      <div class="ins-s2">${partes}</div>
+    </div>`;
+  }
+
+  // Gastinhos que somam
+  const gs = gastinhosDoMes(pidFn).slice(0,3);
+  if(gs.length){
+    const cats = getAllCats();
+    const h = new Date(), atual = ehMesAtualAtivo(), dia = h.getDate(), fimMes = new Date(h.getFullYear(),h.getMonth()+1,0).getDate();
+    html += `<div class="ins-bloco">
+      <div class="ins-t">💸 Gastinhos que somam</div>
+      ${gs.map(g=>{
+        const proj = atual && dia>=7 && dia<fimMes ? g.total/dia*fimMes : 0;
+        return `<div class="ins-row">
+          <span class="ins-em">${esc((cats[g.cat]||{}).emoji||'📦')}</span>
+          <div class="ins-nome"><b>${esc(g.nome)}</b><small>${g.n}x este mês${proj>g.total+1?` · no ritmo, ~${fmt0(proj)} no mês`:''}</small></div>
+          <span class="ins-val">${fmt0(g.total)}</span>
+        </div>`;}).join('')}
+    </div>`;
+  }
+
+  el.innerHTML = html ? `<div class="pd-card ins-card">${html}</div>` : '';
+  el.style.display = html ? '' : 'none';
+}
+// Depois de lançar um gasto: "Lanche: já são 16x este mês = R$ 240"
+function avisarGastinho(novo){
+  if(novo.cat==='Trabalho') return;
+  const k = normalizarTxt(novo.nome).trim();
+  const g = gastinhosDoMes(pid=>pid===meuPerfil, novo).find(x=>normalizarTxt(x.nome).trim()===k);
+  if(g) setTimeout(()=>showToast(`💸 ${g.nome}: já são ${g.n}x este mês = ${fmt(g.total)}`), 1800);
+}
+
 // "Fechar o dia": lança o total que entrou hoje. Se já lançou um valor hoje, abre pra corrigir.
 let _modoDia = false;
 window.fecharDia = function(){
@@ -2580,7 +2657,7 @@ window.confirmarModal = async function(){
     if(!desc){ showToast('Descreva o gasto','error'); return; }
     const ts = _modalDataTs || Date.now();
     // Calcula o aviso de limite ANTES do lançamento entrar nos dados
-    if(getMesDeTs(ts) === getMesAtivo()) avisarLimiteCat(_modalCat, val);
+    if(getMesDeTs(ts) === getMesAtivo()){ avisarLimiteCat(_modalCat, val); avisarGastinho({pid:meuPerfil, nome:desc, valor:val, cat:_modalCat}); }
     await push(ref(db,`grupos/${grupoCode}/gastos`),{
       pid:meuPerfil, nome:desc, valor:val, cat:_modalCat,
       data:getDataDeTs(ts), mes:getMesDeTs(ts), ts:ts, criadoEm:Date.now()
@@ -5050,6 +5127,20 @@ body{-webkit-font-smoothing:antialiased}
 /* Plano do dia */
 #plano-dia{margin-top:10px}
 .pd-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px}
+#insights-mes{margin-top:10px}
+.ins-card{display:flex;flex-direction:column;gap:12px}
+.ins-bloco + .ins-bloco{border-top:1px solid var(--border);padding-top:12px}
+.ins-t{font-size:12px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.3px;margin-bottom:4px}
+.ins-lucro{font-size:24px;font-weight:800;color:var(--green)}
+.ins-lucro.neg{color:var(--red)}
+.ins-s{font-size:12px;color:var(--text2);line-height:1.4}
+.ins-s2{font-size:11px;color:var(--text3);margin-top:2px}
+.ins-row{display:flex;align-items:center;gap:10px;padding:6px 0}
+.ins-em{font-size:18px;width:24px;text-align:center}
+.ins-nome{flex:1;min-width:0;display:flex;flex-direction:column}
+.ins-nome b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ins-nome small{font-size:11px;color:var(--text3)}
+.ins-val{font-weight:700;color:var(--red);font-size:14px}
 html[data-theme="light"] .pd-card{box-shadow:0 1px 2px rgba(20,22,39,.04)}
 .pd-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .pd-box{background:var(--surface2);border-radius:12px;padding:10px 11px;min-width:0}
@@ -5311,6 +5402,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 
       <!-- PLANO DO DIA: meta de hoje, pode gastar hoje, fechar o dia -->
       <div id="plano-dia" style="display:none"></div>
+      <div id="insights-mes" style="display:none"></div>
 
       <!-- BANNER PLANO (free / trial / pro vencido) -->
       <div id="banner-plano" style="display:none"></div>
