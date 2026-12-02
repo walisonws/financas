@@ -1873,8 +1873,24 @@ function sugestaoPlano(pid, pct){
   const metaEntrada = _arred50((contas + gastoDia) / (1 - Math.min(guardarPct,90)/100));
   return { contas, gastoDia, guardarPct, metaEntrada };
 }
+// Dias de trabalho no mês atual inteiro / dias do mês
+function diasTrabMes(dias){
+  const h=new Date(), fim=new Date(h.getFullYear(),h.getMonth()+1,0).getDate(); let n=0;
+  for(let d=1; d<=fim; d++) if(dias.includes(new Date(h.getFullYear(),h.getMonth(),d).getDay())) n++;
+  return n;
+}
+const diasDoMes = () => { const h=new Date(); return new Date(h.getFullYear(),h.getMonth()+1,0).getDate(); };
 function planoDe(pid){
   const p = _plano[pid];
+  // Meta digitada por dia: valor fixo todo dia (o mês é só uma estimativa)
+  if(p && p.modo==='dia' && Number(p.metaDia) > 0){
+    const pct = p.guardarPct==null ? 10 : Number(p.guardarPct);
+    const dias = Array.isArray(p.dias)&&p.dias.length ? p.dias : DIAS_PADRAO;
+    const metaDia = Number(p.metaDia), gastoDiaFixo = Number(p.gastoDiaFixo)||0;
+    return { ...sugestaoPlano(pid, pct), modo:'dia', metaDia, gastoDiaFixo,
+             metaEntrada: metaDia*diasTrabMes(dias), gastoDia: gastoDiaFixo*diasDoMes(),
+             guardarPct:pct, dias, auto:false };
+  }
   if(p && Number(p.metaEntrada) > 0){
     const pct = p.guardarPct==null ? 10 : Number(p.guardarPct);
     return { ...sugestaoPlano(pid, pct), metaEntrada:Number(p.metaEntrada), gastoDia:Number(p.gastoDia)||0,
@@ -1895,13 +1911,15 @@ function calcDia(pid){
   let diasTrab = 0;
   for(let d=h.getDate(); d<=fim; d++) if(p.dias.includes(new Date(h.getFullYear(),h.getMonth(),d).getDay())) diasTrab++;
   const trabalhaHoje = p.dias.includes(h.getDay());
-  const metaHoje = (trabalhaHoje && diasTrab>0) ? Math.max(0, p.metaEntrada - entrouAntes) / diasTrab : 0;
+  const metaHoje = !trabalhaHoje ? 0
+    : p.modo==='dia' ? p.metaDia
+    : diasTrab>0 ? Math.max(0, p.metaEntrada - entrouAntes) / diasTrab : 0;
   // Dia a dia: o combinado do mês (menos o que já foi gasto antes de hoje) dividido pelos dias que faltam
   const gas = _dados.gastos.filter(g=>g.pid===pid && g.mes===mesAt);
   const gastoHoje  = _somaV(gas.filter(g=>_ehHoje(g.ts)));
   const gastoAntes = _somaV(gas) - gastoHoje;
   const diasRest = fim - h.getDate() + 1;
-  const cotaHoje = Math.max(0, p.gastoDia - gastoAntes) / diasRest;
+  const cotaHoje = p.modo==='dia' ? p.gastoDiaFixo : Math.max(0, p.gastoDia - gastoAntes) / diasRest;
   return { p, entrouHoje, metaHoje, trabalhaHoje, gastoHoje, cotaHoje };
 }
 
@@ -2050,31 +2068,67 @@ window.planoPct = function(v){ _planoPct = v; renderPlanoChips(); };
 window.planoDia = function(i){
   _planoDias = _planoDias.includes(i) ? _planoDias.filter(x=>x!==i) : [..._planoDias, i].sort();
   if(!_planoDias.length) _planoDias = [i];
-  renderPlanoChips();
+  renderPlanoChips(); planoEquiv();
 };
 const _numBR = v => v>0 ? Math.round(v).toLocaleString('pt-BR') : '';
+// Por mês ⇄ por dia: ao trocar, converte os valores já digitados
+let _planoModo = 'mes';
+const _fmt0 = v => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+function planoModoUI(){
+  document.querySelectorAll('#plano-modo .cofre-quem-op').forEach(b=>b.classList.toggle('ativo', b.dataset.m===_planoModo));
+  const dia = _planoModo==='dia';
+  document.getElementById('plano-meta-lbl').textContent  = dia ? 'Quanto eu quero faturar por dia de trabalho (R$)' : 'Quanto eu quero faturar no mês (R$)';
+  document.getElementById('plano-gasto-lbl').textContent = dia ? 'Quanto posso gastar por dia (R$)' : 'Gasto do dia a dia no mês (R$)';
+  document.getElementById('plano-meta').placeholder = dia ? 'Ex: 200' : 'Ex: 5.000';
+  planoEquiv();
+}
+window.planoEquiv = function(){
+  const m = parseBR(document.getElementById('plano-meta').value);
+  const g = parseBR(document.getElementById('plano-gasto').value);
+  const dt = diasTrabMes(_planoDias) || 1, dm = diasDoMes();
+  const dia = _planoModo==='dia';
+  document.getElementById('plano-meta-eq').textContent = !(m>0) ? '' :
+    dia ? `≈ ${_fmt0(m*dt)} no mês (${dt} dias de trabalho)` : `≈ ${_fmt0(m/dt)} por dia de trabalho`;
+  document.getElementById('plano-gasto-eq').textContent = !(g>0) ? '' :
+    dia ? `≈ ${_fmt0(g*dm)} no mês · fixo todo dia` : `≈ ${_fmt0(g/dm)} por dia`;
+};
+window.planoModo = function(m){
+  if(m===_planoModo) return;
+  const iM = document.getElementById('plano-meta'), iG = document.getElementById('plano-gasto');
+  const vm = parseBR(iM.value), vg = parseBR(iG.value);
+  const dt = diasTrabMes(_planoDias) || 1, dm = diasDoMes();
+  if(m==='dia'){ iM.value = _numBR(vm/dt); iG.value = _numBR(vg/dm); }
+  else { iM.value = _numBR(vm*dt); iG.value = _numBR(vg*dm); }
+  _planoModo = m; planoModoUI();
+};
 window.abrirPlano = function(){
   const p = planoDe(meuPerfil);
   _planoPct = p.guardarPct; _planoDias = p.dias.slice();
+  _planoModo = p.modo==='dia' ? 'dia' : 'mes';
   document.getElementById('plano-contas').innerHTML = p.contas>0
     ? `Suas contas fixas deste mês: <b>${fmt(p.contas)}</b>` : 'Você ainda não tem contas fixas neste mês.';
-  document.getElementById('plano-meta').value  = _numBR(p.metaEntrada);
-  document.getElementById('plano-gasto').value = _numBR(p.gastoDia);
-  renderPlanoChips();
+  document.getElementById('plano-meta').value  = _numBR(_planoModo==='dia' ? p.metaDia : p.metaEntrada);
+  document.getElementById('plano-gasto').value = _numBR(_planoModo==='dia' ? p.gastoDiaFixo : p.gastoDia);
+  renderPlanoChips(); planoModoUI();
   document.getElementById('modal-plano').classList.add('show');
 };
 window.fecharPlano = function(){ _fecharOverlay('modal-plano'); };
 window.planoUsarSugestao = function(){
   const s = sugestaoPlano(meuPerfil, _planoPct);
-  document.getElementById('plano-meta').value  = _numBR(s.metaEntrada);
-  document.getElementById('plano-gasto').value = _numBR(s.gastoDia);
+  const dia = _planoModo==='dia', dt = diasTrabMes(_planoDias) || 1;
+  document.getElementById('plano-meta').value  = _numBR(dia ? s.metaEntrada/dt : s.metaEntrada);
+  document.getElementById('plano-gasto').value = _numBR(dia ? s.gastoDia/diasDoMes() : s.gastoDia);
+  planoEquiv();
   showToast(s.metaEntrada>0 ? 'Sugestão aplicada' : 'Ainda não tem dados pra sugerir', s.metaEntrada>0?undefined:'error');
 };
 window.salvarPlano = async function(){
-  const metaEntrada = parseBR(document.getElementById('plano-meta').value);
-  const gastoDia    = parseBR(document.getElementById('plano-gasto').value);
-  if(!(metaEntrada > 0)){ showToast('Diga quanto quer faturar no mês','error'); return; }
-  await set(ref(db,`grupos/${grupoCode}/planoDia/${meuPerfil}`), { metaEntrada, gastoDia, guardarPct:_planoPct, dias:_planoDias });
+  const vMeta  = parseBR(document.getElementById('plano-meta').value);
+  const vGasto = parseBR(document.getElementById('plano-gasto').value);
+  if(!(vMeta > 0)){ showToast(_planoModo==='dia' ? 'Diga quanto quer faturar por dia' : 'Diga quanto quer faturar no mês','error'); return; }
+  const dados = _planoModo==='dia'
+    ? { modo:'dia', metaDia:vMeta, gastoDiaFixo:vGasto, guardarPct:_planoPct, dias:_planoDias }
+    : { modo:'mes', metaEntrada:vMeta, gastoDia:vGasto, guardarPct:_planoPct, dias:_planoDias };
+  await set(ref(db,`grupos/${grupoCode}/planoDia/${meuPerfil}`), dados);
   fecharPlano(); haptic(30);
   showToast('Plano salvo! 🎯');
 };
@@ -5020,6 +5074,9 @@ html[data-theme="light"] .pd-card{box-shadow:0 1px 2px rgba(20,22,39,.04)}
 .pd-vazio-s{font-size:11px;color:var(--text2);margin-top:1px}
 .plano-info{font-size:12px;color:var(--text2);background:var(--surface2);border-radius:10px;padding:8px 10px;margin:4px 0 6px}
 #plano-pcts{flex-wrap:nowrap;gap:6px}
+#plano-modo{gap:6px}
+#plano-modo .cofre-quem-op{flex:1;justify-content:center}
+.plano-equiv{font-size:12px;color:var(--text2);margin:-4px 2px 6px;min-height:14px}
 #plano-pcts .cofre-quem-op{flex:1;min-width:0;justify-content:center;padding-left:4px;padding-right:4px;white-space:nowrap}
 .plano-dias{display:flex;gap:6px}
 .plano-dia{flex:1;aspect-ratio:1;max-width:44px;border-radius:50%;border:1.5px solid var(--border2);background:var(--surface2);color:var(--text2);font:700 13px 'Inter',sans-serif;cursor:pointer}
@@ -5734,10 +5791,17 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
     <div class="modal-titulo" style="color:var(--gold)">🎯 Meu plano do mês</div>
     <div class="modal-sub">Com isso o app calcula sua meta de hoje e quanto dá pra gastar no dia.</div>
     <div class="plano-info" id="plano-contas"></div>
-    <label class="modal-label">Quanto eu quero faturar no mês (R$)</label>
-    <input type="text" inputmode="decimal" class="modal-input" id="plano-meta" placeholder="Ex: 5.000"/>
-    <label class="modal-label">Gasto do dia a dia no mês (R$)</label>
-    <input type="text" inputmode="decimal" class="modal-input" id="plano-gasto" placeholder="Mercado, lanche, gasolina…"/>
+    <label class="modal-label">Quero digitar a meta</label>
+    <div id="plano-modo" class="cofre-quem" style="display:flex">
+      <button type="button" class="cofre-quem-op" data-m="mes" onclick="planoModo('mes')">Por mês</button>
+      <button type="button" class="cofre-quem-op" data-m="dia" onclick="planoModo('dia')">Por dia</button>
+    </div>
+    <label class="modal-label" id="plano-meta-lbl">Quanto eu quero faturar no mês (R$)</label>
+    <input type="text" inputmode="decimal" class="modal-input" id="plano-meta" placeholder="Ex: 5.000" oninput="planoEquiv()"/>
+    <div class="plano-equiv" id="plano-meta-eq"></div>
+    <label class="modal-label" id="plano-gasto-lbl">Gasto do dia a dia no mês (R$)</label>
+    <input type="text" inputmode="decimal" class="modal-input" id="plano-gasto" placeholder="Mercado, lanche, gasolina…" oninput="planoEquiv()"/>
+    <div class="plano-equiv" id="plano-gasto-eq"></div>
     <label class="modal-label">Guardar de cada entrada</label>
     <div id="plano-pcts" class="cofre-quem" style="display:flex"></div>
     <label class="modal-label">Dias que eu trabalho</label>
