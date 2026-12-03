@@ -169,6 +169,7 @@ a{color:var(--gold);}
     <div class="lbl">Seu código de dono</div>
     <div class="uid" id="cfg-uid"></div>
     <button class="btn btn-pri" onclick="copiarRegras()">📋 Copiar regras</button>
+    <textarea class="inp hide" id="cfg-regras" readonly rows="8" style="margin-top:10px;font-family:ui-monospace,Consolas,monospace;font-size:11px"></textarea>
     <button class="btn btn-sec" onclick="location.reload()">Já publiquei</button>
     <div class="link"><a onclick="sair()">Sair</a></div>
   </div>
@@ -357,8 +358,14 @@ $('senha').addEventListener('keydown', e=>{ if(e.key==='Enter') entrar(); });
 
 window.copiarRegras = async function(){
   const txt = REGRAS.replaceAll('ADMIN_UID', auth.currentUser.uid);
+  // Mostra o texto na tela também: em alguns navegadores o "copiar" é bloqueado.
+  const ta = $('cfg-regras');
+  ta.value = txt; ta.classList.remove('hide'); ta.focus(); ta.select();
   try{ await navigator.clipboard.writeText(txt); toast('Regras copiadas ✓','ok'); }
-  catch(e){ prompt('Copie as regras:', txt); }
+  catch(e){
+    try{ document.execCommand('copy') ? toast('Regras copiadas ✓','ok') : toast('Segure no texto e copie','erro'); }
+    catch(_){ toast('Segure no texto e copie','erro'); }
+  }
 }
 
 // Tenta ler todas as contas. Se o banco negar, essa conta ainda não é a do dono.

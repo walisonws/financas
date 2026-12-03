@@ -1,0 +1,10 @@
+{
+  "rules": {
+    "grupos": {
+      "$code": {
+        ".read": true,
+        ".write": true
+      }
+    }
+  }
+}
