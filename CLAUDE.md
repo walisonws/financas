@@ -50,6 +50,8 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
 - Plano do dia: fechar o dia, meta de hoje, pode gastar hoje, guardar %. Meta digitada **por mês ou por dia**.
 - Categoria ✂️ Trabalho (lâmina, henna, pigmento, aluguel da cadeira...) + cartão **Lucro do trabalho**
   (contas do trabalho só entram no lucro quando pagas; as não pagas aparecem como "falta pagar").
+- **Livre das dívidas** (aba Contas, `renderCompromisso`): quanto já pagou/falta das parcelas, quando fica livre,
+  mês passado x este mês, próximas compras que acabam. Comemora por ~2 meses depois da última parcela.
 - **Gastinhos que somam**: mesma descrição 4x+ no mês, média ≤ R$ 80, total ≥ R$ 60; aviso ao lançar.
 
 ## Decisões do casal (não refazer)

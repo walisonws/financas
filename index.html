@@ -3017,22 +3017,93 @@ window.gasteiParcelado = function(){
 };
 
 // Cartão "Já comprometido": quanto dos próximos meses já está preso em parcelas
+// ── LIVRE DAS DÍVIDAS ───────────────────────────────────────────────────────
+// Cartão na aba Contas: quanto já pagou das compras parceladas, quanto falta, quando fica livre,
+// este mês x mês passado e as próximas compras que terminam (dinheiro que volta pro bolso).
 function renderCompromisso(){
   const el = document.getElementById('parc-compromisso');
   if(!el) return;
   const agora = mesParaIndice(getML());
-  let parcs = (_dados.fixos||[]).filter(f=>f.parc && !fixoPausado(f) && mesParaIndice(f.mes) >= agora);
-  if(modoApp !== 'solo' && membroAtivo && membroAtivo !== 'todos') parcs = parcs.filter(f=>f.pid===membroAtivo);
-  if(!parcs.length){ el.style.display = 'none'; return; }
+  let todas = (_dados.fixos||[]).filter(f=>f.parc && f.parc.id);
+  if(modoApp !== 'solo' && membroAtivo && membroAtivo !== 'todos') todas = todas.filter(f=>f.pid===membroAtivo);
+  const val = f => Number(f.valor)||0;
+  const ativas = todas.filter(f=>!fixoPausado(f));
+  const falta = ativas.filter(f=>!f.pago);                 // inclui parcelas atrasadas de meses passados
+  if(!falta.length){
+    // Tinha parcelas e pagou todas: comemora. Nunca teve: esconde.
+    const ultimaPaga = Math.max(-1, ...todas.map(f=>mesParaIndice(f.mes)));
+    if(todas.length && todas.some(f=>f.pago) && ultimaPaga >= agora - 2){ // comemora por ~2 meses
+      el.innerHTML = `<div class="ld-festa">🎉</div>
+        <div class="ld-t" style="text-align:center">Você está livre das parcelas!</div>
+        <div class="ld-s" style="text-align:center">Tudo quitado. Agora o dinheiro das parcelas fica com você. Que tal mandar uma parte pro cofrinho? 💜</div>`;
+      el.style.display = '';
+    } else el.style.display = 'none';
+    return;
+  }
+  const totalFalta = _somaV(falta);
+  const totalPago  = _somaV(ativas.filter(f=>f.pago));
+  const pct = Math.round(totalPago / ((totalPago + totalFalta) || 1) * 100);
+  const ult = Math.max(...falta.map(f=>mesParaIndice(f.mes)));
+  const mesesFalta = Math.max(0, ult - agora + 1);
+  const livreIdx = ult + 1;
+  const livreTxt = `${MESES[livreIdx%12].toLowerCase()} de ${Math.floor(livreIdx/12)}`;
+
+  // Este mês x mês passado (parcelas de cada mês, pagas ou não)
+  const doMes = i => _somaV(ativas.filter(f=>mesParaIndice(f.mes)===i));
+  const vAtual = doMes(agora), vAnt = doMes(agora-1);
+  const dif = vAtual - vAnt;
+  let comp = '';
+  if(vAnt > 0 || vAtual > 0){
+    const seta = dif < 0 ? `<b style="color:var(--green)">${fmt(dif)} a menos 👏</b>`
+              : dif > 0 ? `<b style="color:var(--orange)">${fmt(dif)} a mais</b>`
+              : '<b>igual</b>';
+    comp = `<div class="ld-comp">
+      <div><span>Mês passado</span><b>${fmt(vAnt)}</b></div>
+      <div class="ld-comp-seta">→</div>
+      <div><span>Este mês</span><b>${fmt(vAtual)}</b></div>
+    </div>
+    <div class="ld-s" style="text-align:center;margin-top:4px">Em parcelas: ${seta}</div>`;
+  }
+
+  // Barras dos próximos meses
   const porMes = {};
-  parcs.forEach(f=>{ const i = mesParaIndice(f.mes); porMes[i] = (porMes[i]||0) + (Number(f.valor)||0); });
-  const ult = Math.max(...Object.keys(porMes).map(Number));
+  falta.concat(ativas.filter(f=>f.pago && mesParaIndice(f.mes)>=agora))
+    .forEach(f=>{ const i = mesParaIndice(f.mes); if(i>=agora) porMes[i] = (porMes[i]||0) + val(f); });
   const meses = [];
   for(let i=agora; i<=ult && meses.length<6; i++) meses.push(i);
   const max = Math.max(...meses.map(i=>porMes[i]||0)) || 1;
-  const compras = new Set(parcs.map(f=>f.parc.id)).size;
+
+  // Próximas compras que acabam (e quanto sobra por mês depois)
+  const porCompra = {};
+  ativas.forEach(f=>{ (porCompra[f.parc.id] = porCompra[f.parc.id] || []).push(f); });
+  const acabando = Object.values(porCompra)
+    .filter(ps=>ps.some(f=>!f.pago))
+    .map(ps=>{
+      const fim = Math.max(...ps.map(f=>mesParaIndice(f.mes)));
+      const ultP = ps.find(f=>mesParaIndice(f.mes)===fim);
+      return { nome: ultP.nome, fim, cada: val(ultP), restam: ps.filter(f=>!f.pago).length };
+    })
+    .sort((x,y)=>x.fim-y.fim);
+  const compras = acabando.length;
+
+  const frase = pct >= 75 ? 'Reta final! Falta pouco para respirar aliviado. 💪'
+              : pct >= 50 ? 'Já passou da metade. Continue assim!'
+              : pct >= 25 ? 'Bom ritmo! Cada parcela paga é dinheiro voltando pra você.'
+              : 'Toda caminhada começa com o primeiro passo. Bora!';
+
   el.innerHTML = `
-    <div class="comp-h"><span>💳 Já comprometido em parcelas</span><span>${compras} compra${compras>1?'s':''}</span></div>
+    <div class="ld-h">
+      <div>
+        <div class="ld-t">🎯 Livre das dívidas</div>
+        <div class="ld-s">${compras} compra${compras>1?'s':''} parcelada${compras>1?'s':''} · ${frase}</div>
+      </div>
+      <div class="ld-cont"><b>${mesesFalta}</b><span>${mesesFalta===1?'mês':'meses'}</span></div>
+    </div>
+    <div class="ld-prog"><i style="width:${pct}%"></i></div>
+    <div class="ld-prog-l"><span>Já pagou <b>${fmt(totalPago)}</b></span><span>${pct}%</span><span>Falta <b>${fmt(totalFalta)}</b></span></div>
+    <div class="comp-livre">🔓 Livre de todas as parcelas em <b>${livreTxt}</b></div>
+    ${comp}
+    <div class="comp-h" style="margin-top:12px"><span>Parcelas nos próximos meses</span></div>
     <div class="comp-barras">${meses.map(i=>`
       <div class="comp-col${i===agora?' atual':''}">
         <div class="comp-v">${porMes[i] ? 'R$ '+Math.round(porMes[i]).toLocaleString('pt-BR') : '—'}</div>
@@ -3040,7 +3111,13 @@ function renderCompromisso(){
         <div class="comp-m">${i===agora?'este mês':mesCurto(i)}</div>
       </div>`).join('')}
     </div>
-    <div class="comp-livre">🔓 Livre de todas as parcelas em <b>${MESES[(ult+1)%12].toLowerCase()} de ${Math.floor((ult+1)/12)}</b></div>`;
+    <div class="comp-h" style="margin-top:12px"><span>🏁 Próximas que acabam</span></div>
+    ${acabando.slice(0,3).map(c=>`
+      <div class="ld-item">
+        <div style="flex:1;min-width:0"><div class="ld-item-n">${esc(c.nome)}</div>
+          <div class="ld-s">${c.fim<=agora ? 'termina este mês' : 'última em '+mesCurto(c.fim)} · falta${c.restam>1?'m':''} ${c.restam}</div></div>
+        <div class="ld-item-v">+${fmt(c.cada)}<span>por mês livre</span></div>
+      </div>`).join('')}`;
   el.style.display = '';
 }
 
@@ -5430,6 +5507,28 @@ html[data-theme="light"] .pd-card{box-shadow:0 1px 2px rgba(20,22,39,.04)}
 .parc-edit-btns button.perigo{background:transparent;color:var(--red);border:1px solid rgba(229,72,77,.35)}
 .link-parcelado{width:100%;background:none;border:none;color:var(--gold);font:600 13px 'Inter',sans-serif;padding:10px 0 2px;cursor:pointer;text-align:left}
 .comp-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px 12px 10px;margin-top:10px}
+.ld-h{display:flex;align-items:flex-start;gap:10px}
+.ld-h>div:first-child{flex:1;min-width:0}
+.ld-t{font-size:15px;font-weight:800;color:var(--text)}
+.ld-s{font-size:12px;color:var(--text2);line-height:1.45;margin-top:2px}
+.ld-cont{background:var(--gold-bg);border:1px solid var(--gold-border);border-radius:12px;padding:6px 10px;text-align:center;flex-shrink:0}
+.ld-cont b{display:block;font-size:20px;line-height:1;color:var(--gold)}
+.ld-cont span{font-size:10px;color:var(--text2);font-weight:600}
+.ld-prog{height:10px;border-radius:6px;background:var(--surface3,rgba(127,127,127,.15));margin:12px 0 6px;overflow:hidden}
+.ld-prog i{display:block;height:100%;border-radius:6px;background:var(--pri-grad)}
+.ld-prog-l{display:flex;justify-content:space-between;font-size:11px;color:var(--text2)}
+.ld-prog-l b{color:var(--text)}
+.ld-comp{display:flex;align-items:center;gap:8px;margin-top:12px;background:var(--surface2);border-radius:12px;padding:10px 12px}
+.ld-comp>div:not(.ld-comp-seta){flex:1;text-align:center}
+.ld-comp span{display:block;font-size:11px;color:var(--text3);font-weight:600}
+.ld-comp b{font-size:15px;color:var(--text)}
+.ld-comp-seta{color:var(--text3);font-weight:700}
+.ld-item{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border)}
+.ld-item:first-of-type{border-top:none}
+.ld-item-n{font-size:13px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ld-item-v{text-align:right;font-size:13px;font-weight:800;color:var(--green);flex-shrink:0}
+.ld-item-v span{display:block;font-size:10px;font-weight:600;color:var(--text3)}
+.ld-festa{font-size:36px;text-align:center}
 html[data-theme="light"] .comp-card{box-shadow:0 1px 2px rgba(20,22,39,.04)}
 .comp-h{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--text)}
 .comp-h span+span{font-weight:500;color:var(--text3)}
