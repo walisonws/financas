@@ -5,176 +5,229 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <meta name="robots" content="noindex,nofollow"/>
 <title>Grana Pro · Admin</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
 <style>
 :root{
-  --bg:#070707; --surface:#0f0f0f; --surface2:#181818; --surface3:#222;
-  --border:rgba(255,255,255,0.06);
-  --text1:#f5f0e1; --text2:rgba(245,240,225,0.65); --text3:rgba(245,240,225,0.4);
-  --gold:#d4af37; --green:#22c55e; --red:#ef4444; --orange:#f97316; --blue:#3b82f6;
+  --bg:#0b0b12; --surface:#15151f; --surface2:#1d1d2a; --surface3:#282837;
+  --border:rgba(255,255,255,0.07); --border2:rgba(255,255,255,0.14);
+  --text:#f4f4f8; --text2:#a1a1b5; --text3:#66667c;
+  --gold:#a78bfa; --gold-light:#c4b5fd; --gold-bg:rgba(139,92,246,0.14); --gold-border:rgba(139,92,246,0.38);
+  --green:#34d399; --green-bg:rgba(52,211,153,0.12);
+  --red:#f87171; --red-bg:rgba(248,113,113,0.12);
+  --orange:#fb923c; --orange-bg:rgba(251,146,60,0.12);
+  --blue:#60a5fa; --blue-bg:rgba(96,165,250,0.12);
+  --pri-grad:linear-gradient(135deg,#6d28d9 0%,#7c3aed 100%);
+  --hero-grad:linear-gradient(135deg,#3b1d8f 0%,#5b21b6 100%);
 }
 *{box-sizing:border-box;margin:0;padding:0;}
-body{background:var(--bg);color:var(--text1);font-family:'Inter',sans-serif;min-height:100vh;}
-.wrap{max-width:920px;margin:0 auto;padding:20px;}
+body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;min-height:100vh;-webkit-font-smoothing:antialiased;}
+button,input,select{font-family:inherit;}
+a{color:var(--gold);}
+.hide{display:none!important;}
 
-#login-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;}
-.login-box{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:30px;max-width:340px;width:100%;text-align:center;}
-.login-icon{font-size:48px;margin-bottom:12px;}
-.login-titulo{font-size:18px;font-weight:800;color:var(--gold);margin-bottom:6px;}
-.login-sub{font-size:12px;color:var(--text3);margin-bottom:20px;}
-.login-input{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:14px;color:var(--text1);font-family:inherit;font-size:14px;outline:none;text-align:center;letter-spacing:6px;margin-bottom:10px;}
-.login-input:focus{border-color:var(--gold);}
-.login-btn{width:100%;background:var(--gold);color:#0a0800;border:none;border-radius:12px;padding:14px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;}
-.login-erro{color:var(--red);font-size:12px;margin-top:10px;display:none;}
+/* ── login ── */
+.centro{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px;}
+.caixa{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:26px 22px;max-width:380px;width:100%;}
+.caixa.larga{max-width:560px;}
+.logo{font-size:40px;text-align:center;}
+.titulo{font-size:22px;font-weight:800;text-align:center;margin:8px 0 4px;}
+.sub{font-size:13px;color:var(--text2);text-align:center;margin-bottom:20px;line-height:1.5;}
+.lbl{font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.6px;margin:12px 0 6px;}
+.inp{width:100%;background:var(--surface2);border:1px solid var(--border2);border-radius:12px;padding:13px 14px;color:var(--text);font-size:15px;outline:none;}
+.inp:focus{border-color:var(--gold);}
+.btn{width:100%;border:none;border-radius:12px;padding:14px;font-size:14px;font-weight:700;cursor:pointer;margin-top:14px;}
+.btn-pri{background:var(--pri-grad);color:#fff;}
+.btn-sec{background:var(--surface2);color:var(--text);border:1px solid var(--border2);}
+.btn:disabled{opacity:.5;}
+.link{font-size:13px;color:var(--text2);text-align:center;margin-top:14px;}
+.link a{cursor:pointer;font-weight:700;}
+.passos{font-size:14px;line-height:1.6;color:var(--text2);padding-left:20px;}
+.passos li{margin-bottom:10px;}
+.passos b{color:var(--text);}
+.uid{font-family:ui-monospace,Consolas,monospace;font-size:12px;background:var(--surface2);border-radius:8px;padding:8px 10px;word-break:break-all;color:var(--gold-light);}
 
-#admin-screen{display:none;}
-.head{display:flex;justify-content:space-between;align-items:center;padding:14px 0 22px;border-bottom:1px solid var(--border);margin-bottom:22px;}
-.head-logo{font-size:18px;font-weight:800;color:var(--gold);}
-.head-logo span{font-size:11px;color:var(--text3);font-weight:500;margin-left:6px;}
-.btn-sair{background:var(--surface2);border:1px solid var(--border);color:var(--text2);padding:8px 14px;border-radius:10px;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;}
+/* ── topo ── */
+.topo{background:var(--hero-grad);padding:18px 16px 54px;}
+.topo-in{max-width:980px;margin:0 auto;display:flex;align-items:center;gap:12px;}
+.topo h1{font-size:19px;font-weight:800;flex:1;}
+.topo small{display:block;font-size:12px;font-weight:500;color:rgba(255,255,255,.7);}
+.topo-btn{background:rgba(255,255,255,.14);border:none;color:#fff;border-radius:10px;padding:9px 12px;font-size:13px;font-weight:600;cursor:pointer;}
+.wrap{max-width:980px;margin:-40px auto 0;padding:0 16px 60px;}
 
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:22px;}
-.stat{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;}
-.stat-label{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--text3);margin-bottom:6px;}
-.stat-val{font-size:22px;font-weight:800;letter-spacing:-0.5px;}
-.stat-val.green{color:var(--green);} .stat-val.red{color:var(--red);}
-.stat-val.gold{color:var(--gold);} .stat-val.orange{color:var(--orange);}
-.stat-sub{font-size:11px;color:var(--text3);margin-top:2px;}
+/* ── números ── */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px;}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px;}
+.stat-l{font-size:11px;color:var(--text2);font-weight:600;text-transform:uppercase;letter-spacing:.5px;}
+.stat-v{font-size:24px;font-weight:800;margin-top:4px;}
+.stat-s{font-size:11px;color:var(--text3);margin-top:2px;}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,1fr);}}
 
-.toolbar{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;}
-.search{flex:1;min-width:220px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:11px 14px;color:var(--text1);font-family:inherit;font-size:14px;outline:none;}
-.search:focus{border-color:var(--gold);}
-.filtro{display:flex;gap:4px;background:var(--surface);border-radius:12px;padding:4px;border:1px solid var(--border);}
-.filtro-btn{background:transparent;border:none;color:var(--text2);padding:6px 12px;border-radius:8px;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;}
-.filtro-btn.active{background:var(--surface3);color:var(--text1);}
+/* ── abas ── */
+.abas{display:flex;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:5px;margin-bottom:12px;overflow-x:auto;}
+.aba{flex:1;white-space:nowrap;background:none;border:none;color:var(--text2);padding:10px 12px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;}
+.aba.on{background:var(--gold-bg);color:var(--gold-light);}
+.aba .n{display:inline-block;min-width:18px;padding:1px 6px;border-radius:9px;background:var(--surface3);font-size:11px;margin-left:4px;}
+.aba.on .n{background:var(--gold-border);color:#fff;}
 
-.tabela{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;}
-.row-head{display:grid;grid-template-columns:2fr 1.2fr 1fr 1.4fr 1.8fr;gap:8px;padding:12px 16px;background:var(--surface2);font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:0.5px;font-weight:700;}
-.row{display:grid;grid-template-columns:2fr 1.2fr 1fr 1.4fr 1.8fr;gap:8px;padding:14px 16px;border-top:1px solid var(--border);align-items:center;font-size:13px;}
-.cliente-nome{font-weight:600;color:var(--text1);}
-.cliente-zap{font-size:11px;color:var(--text3);margin-top:2px;}
-.codigo{font-family:'Courier New',monospace;color:var(--gold);font-size:12px;font-weight:600;}
-.modo-badge{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;}
-.modo-solo{background:rgba(212,175,55,0.15);color:var(--gold);}
-.modo-grupo{background:rgba(59,130,246,0.15);color:var(--blue);}
-.status{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:12px;}
-.dot{width:8px;height:8px;border-radius:50%;}
-.dot-green{background:var(--green);} .dot-orange{background:var(--orange);}
-.dot-red{background:var(--red);} .dot-blue{background:var(--blue);}
-.acoes{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;}
-.btn-acao{background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text2);padding:6px 10px;font-family:inherit;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;}
-.btn-acao:hover{background:var(--surface3);color:var(--text1);}
-.btn-acao.green{color:var(--green);border-color:rgba(34,197,94,0.3);}
-.btn-acao.red{color:var(--red);border-color:rgba(239,68,68,0.3);}
-.btn-acao.zap{color:#25d366;border-color:rgba(37,211,102,0.3);}
-.empty{text-align:center;padding:40px 20px;color:var(--text3);font-size:13px;}
+.barra{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;}
+.barra .inp{flex:1;min-width:180px;padding:11px 14px;font-size:14px;}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;}
+.chip{background:var(--surface);border:1px solid var(--border2);color:var(--text2);border-radius:20px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;}
+.chip.on{background:var(--gold-bg);border-color:var(--gold-border);color:var(--gold-light);}
 
-@media(max-width:720px){
-  .stats{grid-template-columns:1fr 1fr;}
-  .row-head{display:none;}
-  .row{grid-template-columns:1fr;gap:8px;padding:14px;}
-  .acoes{justify-content:flex-start;}
-}
+.aviso{background:var(--orange-bg);border:1px solid rgba(251,146,60,.3);color:var(--orange);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.5;margin-bottom:12px;}
+.aviso.roxo{background:var(--gold-bg);border-color:var(--gold-border);color:var(--gold-light);}
 
-.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(100px);background:var(--surface3);color:var(--text1);padding:12px 20px;border-radius:12px;font-size:13px;font-weight:600;z-index:9999;transition:transform 0.3s;border:1px solid var(--border);}
-.toast.show{transform:translateX(-50%) translateY(0);}
-.toast.error{border-color:var(--red);color:var(--red);}
-.toast.success{border-color:var(--green);color:var(--green);}
+/* ── cartão de conta ── */
+.conta{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:10px;}
+.conta.parada{opacity:.85;border-style:dashed;}
+.c-top{display:flex;align-items:flex-start;gap:10px;cursor:pointer;}
+.c-av{width:40px;height:40px;border-radius:12px;background:var(--gold-bg);display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0;}
+.c-main{flex:1;min-width:0;}
+.c-nome{font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.c-meta{font-size:12px;color:var(--text3);margin-top:2px;display:flex;flex-wrap:wrap;gap:4px 10px;}
+.c-meta b{color:var(--text2);font-weight:600;}
+.cod{font-family:ui-monospace,Consolas,monospace;color:var(--gold-light);font-weight:600;}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;white-space:nowrap;}
+.t-verde{background:var(--green-bg);color:var(--green);}
+.t-azul{background:var(--blue-bg);color:var(--blue);}
+.t-roxo{background:var(--gold-bg);color:var(--gold-light);}
+.t-laranja{background:var(--orange-bg);color:var(--orange);}
+.t-vermelho{background:var(--red-bg);color:var(--red);}
+.t-cinza{background:var(--surface3);color:var(--text2);}
+.c-acoes{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;}
+.ac{background:var(--surface2);border:1px solid var(--border2);color:var(--text);border-radius:9px;padding:7px 11px;font-size:12px;font-weight:600;cursor:pointer;text-decoration:none;}
+.ac.verde{color:var(--green);border-color:rgba(52,211,153,.3);}
+.ac.roxo{color:var(--gold-light);border-color:var(--gold-border);}
+.ac.verm{color:var(--red);border-color:rgba(248,113,113,.3);}
+.ac.zap{color:#25d366;border-color:rgba(37,211,102,.3);}
 
-.modal{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.6);z-index:9998;align-items:center;justify-content:center;padding:20px;}
-.modal.show{display:flex;}
-.modal-content{background:var(--surface);border:1px solid var(--border);border-radius:16px;max-width:500px;width:100%;max-height:80vh;overflow-y:auto;padding:24px;position:relative;}
-.modal-close{position:absolute;top:12px;right:12px;background:none;border:none;color:var(--text2);font-size:24px;cursor:pointer;}
-.modal-title{font-size:20px;font-weight:800;color:var(--gold);margin-bottom:20px;}
-.info-group{margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--border);}
-.info-group:last-child{border-bottom:none;}
-.info-label{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--text3);margin-bottom:6px;}
-.info-valor{font-size:14px;color:var(--text1);font-weight:600;}
-.info-valor.destaque{color:var(--gold);}
-.info-valor.alerta{color:var(--orange);}
-.modal-actions{display:flex;gap:10px;margin-top:24px;flex-wrap:wrap;}
-.modal-actions button{flex:1;min-width:120px;}
+/* ── duplicadas ── */
+.dup{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:12px;}
+.dup-h{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
+.dup-h h3{font-size:15px;font-weight:800;flex:1;}
+.dup-linha{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--border);flex-wrap:wrap;}
+.dup-linha .c-main{min-width:160px;}
+
+.vazio{text-align:center;color:var(--text3);padding:40px 10px;font-size:14px;}
+
+/* ── modal ── */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-end;justify-content:center;z-index:50;}
+.modal.on{display:flex;}
+.modal-c{background:var(--surface);border:1px solid var(--border2);border-radius:20px 20px 0 0;width:100%;max-width:560px;max-height:88vh;overflow-y:auto;padding:20px 18px 26px;}
+@media(min-width:700px){.modal{align-items:center;}.modal-c{border-radius:20px;}}
+.m-h{display:flex;align-items:center;gap:10px;margin-bottom:14px;}
+.m-h h2{font-size:18px;font-weight:800;flex:1;}
+.x{background:var(--surface2);border:none;color:var(--text2);width:34px;height:34px;border-radius:10px;font-size:16px;cursor:pointer;}
+.grade{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;}
+.cel{background:var(--surface2);border-radius:12px;padding:10px 12px;}
+.cel-l{font-size:11px;color:var(--text3);font-weight:600;}
+.cel-v{font-size:14px;font-weight:700;margin-top:3px;}
+.secao{font-size:12px;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin:16px 0 8px;}
+.pessoa{display:flex;align-items:center;gap:8px;background:var(--surface2);border-radius:10px;padding:9px 11px;margin-bottom:6px;font-size:13px;}
+.pessoa span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.linha-data{display:flex;gap:8px;}
+.linha-data .inp{flex:1;padding:10px 12px;font-size:14px;}
+.linha-data .ac{padding:10px 14px;}
+
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--surface3);color:var(--text);padding:12px 18px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;transition:.25s;z-index:99;max-width:90vw;text-align:center;}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+.toast.ok{background:#065f46;}
+.toast.erro{background:#7f1d1d;}
 </style>
 </head>
 <body>
 
-<!-- LOGIN -->
-<div id="login-screen">
-  <div class="login-box">
-    <div class="login-icon">👑</div>
-    <div class="login-titulo">Painel Admin</div>
-    <div class="login-sub">Grana Pro · acesso restrito</div>
-    <input type="password" class="login-input" id="senha-input" placeholder="••••" autocomplete="off"/>
-    <button class="login-btn" onclick="entrar()">Entrar</button>
-    <div class="login-erro" id="login-erro">Senha incorreta</div>
+<!-- ═══ LOGIN ═══ -->
+<div class="centro hide" id="tela-login">
+  <div class="caixa">
+    <div class="logo">👑</div>
+    <div class="titulo">Painel Grana Pro</div>
+    <div class="sub" id="login-sub">Entre com o seu e-mail e senha de administrador.</div>
+    <div class="lbl">E-mail</div>
+    <input class="inp" id="email" type="email" autocomplete="email"/>
+    <div class="lbl">Senha</div>
+    <input class="inp" id="senha" type="password" autocomplete="current-password"/>
+    <button class="btn btn-pri" id="btn-entrar" onclick="entrar()">Entrar</button>
+    <div class="link">Primeira vez? <a onclick="criarAcesso()">Criar com esse e-mail e senha</a></div>
+    <div class="link"><a onclick="esqueci()">Esqueci a senha</a></div>
   </div>
 </div>
 
-<!-- ADMIN -->
-<div id="admin-screen">
+<!-- ═══ AINDA NÃO É ADMIN (passo a passo das regras) ═══ -->
+<div class="centro hide" id="tela-config">
+  <div class="caixa larga">
+    <div class="logo">🔐</div>
+    <div class="titulo">Falta liberar o painel</div>
+    <div class="sub">Você entrou como <b id="cfg-email"></b>, mas o banco ainda não sabe que essa conta é a do dono. Faça isto uma vez só:</div>
+    <ol class="passos">
+      <li>Toque em <b>Copiar regras</b> aqui embaixo.</li>
+      <li>Abra o <a href="https://console.firebase.google.com/project/financa-casal-f8458/database/financa-casal-f8458-default-rtdb/rules" target="_blank" rel="noopener">Firebase → Realtime Database → Regras</a>.</li>
+      <li>Apague tudo o que está lá, cole e toque em <b>Publicar</b>.</li>
+      <li>Volte aqui e toque em <b>Já publiquei</b>.</li>
+    </ol>
+    <div class="lbl">Seu código de dono</div>
+    <div class="uid" id="cfg-uid"></div>
+    <button class="btn btn-pri" onclick="copiarRegras()">📋 Copiar regras</button>
+    <button class="btn btn-sec" onclick="location.reload()">Já publiquei</button>
+    <div class="link"><a onclick="sair()">Sair</a></div>
+  </div>
+</div>
+
+<!-- ═══ PAINEL ═══ -->
+<div class="hide" id="tela-painel">
+  <div class="topo">
+    <div class="topo-in">
+      <h1>👑 Painel Grana Pro<small id="topo-email"></small></h1>
+      <button class="topo-btn" onclick="sair()">Sair</button>
+    </div>
+  </div>
   <div class="wrap">
-
-    <div class="head">
-      <div class="head-logo">👑 Grana Pro<span>· Painel Admin</span></div>
-      <button class="btn-sair" onclick="sair()">Sair</button>
-    </div>
-
     <div class="stats">
-      <div class="stat"><div class="stat-label">Total</div><div class="stat-val" id="stat-total">0</div><div class="stat-sub" id="stat-total-sub">clientes</div></div>
-      <div class="stat"><div class="stat-label">Ativos</div><div class="stat-val green" id="stat-ativos">0</div><div class="stat-sub" id="stat-ativos-sub">0% da base</div></div>
-      <div class="stat"><div class="stat-label">Vencendo 7d</div><div class="stat-val orange" id="stat-vencendo">0</div><div class="stat-sub">cobrar pelo zap</div></div>
-      <div class="stat"><div class="stat-label">Faturamento</div><div class="stat-val gold" id="stat-fat">R$ 0</div><div class="stat-sub" id="stat-fat-sub">mensal estimado</div></div>
+      <div class="stat"><div class="stat-l">Contas</div><div class="stat-v" id="s-total">–</div><div class="stat-s" id="s-total-s"></div></div>
+      <div class="stat"><div class="stat-l">Pagantes</div><div class="stat-v" style="color:var(--green)" id="s-pag">–</div><div class="stat-s" id="s-pag-s"></div></div>
+      <div class="stat"><div class="stat-l">Por mês</div><div class="stat-v" style="color:var(--gold-light)" id="s-fat">–</div><div class="stat-s" id="s-fat-s"></div></div>
+      <div class="stat"><div class="stat-l">Usaram (7 dias)</div><div class="stat-v" id="s-uso">–</div><div class="stat-s" id="s-uso-s"></div></div>
     </div>
 
-    <div class="toolbar">
-      <input class="search" type="text" id="busca" placeholder="🔍 Buscar por nome ou código…" oninput="renderLista()"/>
-      <div class="filtro">
-        <button class="filtro-btn active" onclick="setFiltro('todos')" data-f="todos">Todos</button>
-        <button class="filtro-btn" onclick="setFiltro('ativos')" data-f="ativos">Ativos</button>
-        <button class="filtro-btn" onclick="setFiltro('trial')" data-f="trial">Trial</button>
-        <button class="filtro-btn" onclick="setFiltro('vitalicio')" data-f="vitalicio">Vitalícios</button>
-        <button class="filtro-btn" onclick="setFiltro('vencendo')" data-f="vencendo">Vencendo</button>
-        <button class="filtro-btn" onclick="setFiltro('vencidos')" data-f="vencidos">Vencidos</button>
-        <button class="filtro-btn" onclick="setFiltro('sem-plano')" data-f="sem-plano">Sem plano</button>
-        <button class="filtro-btn" onclick="setFiltro('inativas')" data-f="inativas">Inativas</button>
-      </div>
+    <div class="abas">
+      <button class="aba on" data-aba="clientes" onclick="setAba('clientes')">Clientes <span class="n" id="n-clientes">0</span></button>
+      <button class="aba" data-aba="duplicadas" onclick="setAba('duplicadas')">Duplicadas <span class="n" id="n-dup">0</span></button>
+      <button class="aba" data-aba="paradas" onclick="setAba('paradas')">Paradas <span class="n" id="n-par">0</span></button>
     </div>
 
-    <!-- Bulk actions -->
-    <div id="bulk-actions" style="margin-bottom:14px;display:none;gap:8px;flex-wrap:wrap"></div>
-
-    <div class="tabela">
-      <div class="row-head">
-        <div>Cliente</div>
-        <div>Código</div>
-        <div>Modo</div>
-        <div>Status / Validade</div>
-        <div style="text-align:right">Ações</div>
-      </div>
-      <div id="lista-clientes"></div>
+    <!-- Clientes -->
+    <div id="aba-clientes">
+      <div class="barra"><input class="inp" id="busca" placeholder="🔎 Buscar por nome, código ou e-mail" oninput="render()"/></div>
+      <div class="chips" id="chips"></div>
+      <div id="lista"></div>
     </div>
 
+    <!-- Duplicadas -->
+    <div id="aba-duplicadas" class="hide">
+      <div class="aviso roxo">Aqui ficam as contas com o <b>mesmo nome de pessoa</b>. A que foi usada por último aparece como <b>em uso</b>. Confira antes de apagar: duas pessoas diferentes podem ter o mesmo nome.</div>
+      <div id="lista-dup"></div>
+    </div>
+
+    <!-- Paradas -->
+    <div id="aba-paradas" class="hide">
+      <div class="chips" id="chips-par"></div>
+      <div class="aviso">Contas que <b>ninguém abre</b> há mais tempo que o escolhido e que <b>não estão pagando</b> (teste, grátis ou vencidas). Quem paga ou é vitalício nunca entra aqui.</div>
+      <div id="bulk-par"></div>
+      <div id="lista-par"></div>
+    </div>
   </div>
 </div>
 
-<!-- MODAL DE DETALHES -->
-<div id="modal-detalhes" class="modal">
-  <div class="modal-content">
-    <button class="modal-close" onclick="fecharModal()">✕</button>
-    <div class="modal-title" id="modal-titulo">Detalhes da Conta</div>
-
-    <div id="modal-body"></div>
-
-    <div class="modal-actions">
-      <button class="btn-acao" style="padding:10px 14px;font-size:12px" onclick="fecharModal()">Fechar</button>
-      <button class="btn-acao red" id="btn-deletar-modal" style="padding:10px 14px;font-size:12px" onclick="deletarContaDoModal()">🗑️ Deletar Conta</button>
-    </div>
-  </div>
+<!-- ═══ DETALHES ═══ -->
+<div class="modal" id="modal" onclick="if(event.target===this)fecharModal()">
+  <div class="modal-c" id="modal-c"></div>
 </div>
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import { getDatabase, ref, onValue, update, remove } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyCfB9cUJ5uQSrYsrglJ4yC-QtorFKCj4UI",
@@ -185,387 +238,446 @@ const firebaseConfig = {
   messagingSenderId: "1011837439157",
   appId: "1:1011837439157:web:46f6f38c3eac3c4bacc2fc"
 };
-const app = initializeApp(firebaseConfig);
-const db  = getDatabase(app);
+const app  = initializeApp(firebaseConfig);
+const db   = getDatabase(app);
+const auth = getAuth(app);
 
-// ════════════════════════════════════════════════════════════════════
-//  ⚠️  CONFIGURAÇÕES — TROQUE A SENHA ABAIXO POR UMA SUA  ⚠️
-// ════════════════════════════════════════════════════════════════════
-const SENHA_ADMIN  = 'walison2026'; // ← TROQUE ESTA SENHA
 const PRECO_MENSAL = 9.90;
-const WHATSAPP_NUMERO = '5585991053816';
+const DIA = 86400000;
+const VITALICIO_ATE = () => Date.now() + 99*365*DIA;
+
+// Regras do banco. ADMIN_UID é trocado pelo código do dono na hora de copiar.
+// - Cada pessoa só lê/grava a conta em que tem acesso (grupos/{codigo}/acesso/{uid}).
+// - Plano e validade só o dono muda (o app não consegue se dar Pro sozinho).
+// - Conta nova só nasce como "trial" de até 8 dias.
+const REGRAS = `{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "usuarios": {
+      ".read": "auth != null && auth.uid === 'ADMIN_UID'",
+      ".write": "auth != null && auth.uid === 'ADMIN_UID'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "grupos": {
+      ".read": "auth != null && auth.uid === 'ADMIN_UID'",
+      ".write": "auth != null && auth.uid === 'ADMIN_UID'",
+      "$code": {
+        ".read": "auth != null && data.child('acesso').child(auth.uid).exists()",
+        "acesso": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('grupos').child($code).child('info').exists()",
+            ".validate": "newData.isString() && newData.val().length <= 4"
+          }
+        },
+        "info": {
+          ".write": "auth != null && !data.exists() && newData.child('plano').val() === 'trial' && newData.child('validoAte').isNumber() && newData.child('validoAte').val() <= now + 691200000",
+          "$campo": {
+            ".write": "auth != null && $campo !== 'plano' && $campo !== 'validoAte' && root.child('grupos').child($code).child('acesso').child(auth.uid).exists()"
+          }
+        },
+        "$parte": {
+          ".write": "auth != null && $parte !== 'acesso' && $parte !== 'info' && root.child('grupos').child($code).child('acesso').child(auth.uid).exists()"
+        }
+      }
+    }
+  }
+}`;
 
 let _grupos = {};
+let _usuarios = {};
+let _aba = 'clientes';
 let _filtro = 'todos';
-let _codigoAtualModal = null;
+let _diasParada = 30;
+let _modalCod = null;
 
-// ── LOGIN ──────────────────────────────────────────────────────────
-window.entrar = function(){
-  const s = document.getElementById('senha-input').value;
-  if(s === SENHA_ADMIN){
-    localStorage.setItem('grana_admin', '1');
-    mostrarAdmin();
-  } else {
-    document.getElementById('login-erro').style.display = 'block';
-  }
+// ── utilidades ──────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function normNome(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim().replace(/\s+/g,' '); }
+function fmtData(ts){ if(!ts) return '—'; const d=new Date(ts); return d.toLocaleDateString('pt-BR'); }
+function fmtR(v){ return 'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function haQuanto(ts){
+  if(!ts) return 'nunca';
+  const d = Math.floor((Date.now()-ts)/DIA);
+  if(d<=0) return 'hoje';
+  if(d===1) return 'ontem';
+  if(d<30) return `há ${d} dias`;
+  const m = Math.floor(d/30);
+  return m<12 ? `há ${m} ${m===1?'mês':'meses'}` : `há ${Math.floor(m/12)} ano${m>=24?'s':''}`;
 }
-window.sair = function(){
-  localStorage.removeItem('grana_admin');
-  location.reload();
-}
-document.getElementById('senha-input').addEventListener('keydown', e=>{
-  if(e.key==='Enter') entrar();
-});
-
-if(localStorage.getItem('grana_admin') === '1'){
-  mostrarAdmin();
-}
-
-// Fechar modal ao clicar fora
-document.getElementById('modal-detalhes')?.addEventListener('click', (e)=>{
-  if(e.target.id === 'modal-detalhes') fecharModal();
-});
-
-function mostrarAdmin(){
-  document.getElementById('login-screen').style.display = 'none';
-  document.getElementById('admin-screen').style.display = 'block';
-  carregarGrupos();
-}
-
-// ── DADOS ──────────────────────────────────────────────────────────
-function carregarGrupos(){
-  onValue(ref(db, 'grupos'), snap=>{
-    _grupos = snap.val() || {};
-    renderLista();
-    renderStats();
-  });
-}
-
-function statusDoGrupo(g){
-  const v = g?.info?.validoAte || 0;
-  const p = g?.info?.plano;
-  const agora = Date.now();
-  const dias = Math.ceil((v - agora) / 86400000);
-
-  if(p === 'vitalicio') return { tipo:'vitalicio', dias:9999, label:'Vitalício 👑' };
-  if(!p && v === 0)     return { tipo:'sem-plano', dias:0, label:'sem plano definido' };
-  if(v <= agora)        return { tipo:'vencido', dias:Math.abs(dias), label:`vencido há ${Math.abs(dias)} dia${Math.abs(dias)===1?'':'s'}` };
-  if(p === 'trial')     return { tipo:'trial', dias, label:`trial · ${dias}d` };
-  if(dias <= 7)         return { tipo:'vencendo', dias, label:`vence em ${dias}d` };
-  return { tipo:'ativo', dias, label:`ativo · ${dias}d restantes` };
-}
-
-function nomeDoGrupo(g){
-  const m = g?.membros || {};
-  const p1 = m.p1 || Object.values(m)[0];
-  if(g?.info?.modo === 'grupo'){
-    const nomes = Object.values(m).map(x=>x?.nome).filter(Boolean);
-    if(nomes.length > 1) return nomes.slice(0,2).join(' & ');
-    return (p1?.nome || 'Sem nome') + ' (Grupo)';
-  }
-  return p1?.nome || 'Sem nome';
-}
-
-function fmtData(ts){
-  if(!ts) return '—';
-  const d = new Date(ts);
-  return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();
-}
-
-// ── RENDER ─────────────────────────────────────────────────────────
-window.setFiltro = function(f){
-  _filtro = f;
-  document.querySelectorAll('.filtro-btn').forEach(b=>b.classList.toggle('active', b.dataset.f===f));
-  renderLista();
-}
-
-function isContaInativa(g){
-  // Conta inativa = sem membros OU (não teve atividade nos últimos 7 dias)
-  // IMPORTANTE: Só marca como inativa se tiver ultimaAtividade registrado
-  // (contas antigas não têm esse campo, então não serão marcadas como inativas)
-  const membros = Object.keys(g?.membros || {}).length;
-  const ultimaAtividade = g?.ultimaAtividade;
-  const agora = Date.now();
-
-  // Se não tem registro de última atividade, NÃO marca como inativa
-  if(!ultimaAtividade) return false;
-
-  const diasInativo = (agora - ultimaAtividade) / 86400000;
-
-  // Inativa apenas se: sem membros OU (7+ dias sem atividade)
-  return membros === 0 || diasInativo > 7;
-}
-
-window.renderLista = function(){
-  const busca = document.getElementById('busca').value.toLowerCase().trim();
-  const lista = document.getElementById('lista-clientes');
-  const itens = Object.entries(_grupos).map(([codigo, g])=>{
-    const st = statusDoGrupo(g);
-    const nome = nomeDoGrupo(g);
-    const inativa = isContaInativa(g);
-    return { codigo, g, st, nome, inativa };
-  });
-
-  const filtrados = itens.filter(it=>{
-    if(_filtro === 'ativos'    && it.st.tipo !== 'ativo') return false;
-    if(_filtro === 'trial'     && it.st.tipo !== 'trial') return false;
-    if(_filtro === 'vitalicio' && it.st.tipo !== 'vitalicio') return false;
-    if(_filtro === 'vencendo'  && it.st.tipo !== 'vencendo') return false;
-    if(_filtro === 'vencidos'  && it.st.tipo !== 'vencido') return false;
-    if(_filtro === 'sem-plano' && it.st.tipo !== 'sem-plano') return false;
-    if(_filtro === 'inativas'  && !it.inativa) return false;
-    if(busca){
-      const txt = (it.nome+' '+it.codigo).toLowerCase();
-      if(!txt.includes(busca)) return false;
-    }
-    return true;
-  });
-
-  if(filtrados.length === 0){
-    lista.innerHTML = '<div class="empty">Nenhum cliente encontrado</div>';
-    return;
-  }
-
-  lista.innerHTML = filtrados.map(it=>{
-    const dot = {ativo:'green', trial:'blue', vitalicio:'green', vencendo:'orange', vencido:'red', 'sem-plano':'orange'}[it.st.tipo] || 'orange';
-    const corStatus = {ativo:'var(--green)', trial:'var(--blue)', vitalicio:'var(--gold)', vencendo:'var(--orange)', vencido:'var(--red)', 'sem-plano':'var(--orange)'}[it.st.tipo] || 'var(--text2)';
-    const valido = it.st.tipo === 'sem-plano' ? '—' : (it.st.tipo === 'vitalicio' ? '∞' : fmtData(it.g?.info?.validoAte || 0));
-    const zap = encodeURIComponent(`Olá ${it.nome}! Sobre seu Grana Pro (${it.codigo})...`);
-    const botoesExtras = it.inativa ? `<button class="btn-acao red" onclick="deletarConta('${it.codigo}', '${it.nome}')">🗑️ Deletar</button>` : '';
-    return `
-      <div class="row">
-        <div style="cursor:pointer" onclick="abrirDetalhes('${it.codigo}')">
-          <div class="cliente-nome">${it.nome}</div>
-          <div class="cliente-zap">${it.g?.info?.modo === 'grupo' ? '👫 Grupo' : '👤 Individual'}${it.inativa ? ' · <span style="color:var(--orange)">⚠️ Inativa</span>' : ''}</div>
-        </div>
-        <div class="codigo">${it.codigo}</div>
-        <div><span class="modo-badge ${it.g?.info?.modo === 'grupo' ? 'modo-grupo' : 'modo-solo'}">${it.g?.info?.modo === 'grupo' ? 'Grupo' : 'Solo'}</span></div>
-        <div>
-          <div class="status" style="color:${corStatus}"><span class="dot dot-${dot}"></span>${it.st.label}</div>
-          <div style="font-size:11px;color:var(--text3);margin-top:2px">vence ${valido}</div>
-        </div>
-        <div class="acoes">
-          <button class="btn-acao green" onclick="renovar('${it.codigo}', 30)">+30d</button>
-          <button class="btn-acao green" onclick="renovar('${it.codigo}', 90)">+90d</button>
-          <button class="btn-acao" style="color:var(--gold);border-color:rgba(212,175,55,0.3)" onclick="darVitalicio('${it.codigo}')">👑 Vitalício</button>
-          <a class="btn-acao zap" href="https://wa.me/${WHATSAPP_NUMERO}?text=${zap}" target="_blank">💬</a>
-          <button class="btn-acao red" onclick="bloquear('${it.codigo}')">🚫</button>
-          <button class="btn-acao" style="color:var(--text2)" onclick="abrirDetalhes('${it.codigo}')">ℹ️ Detalhes</button>
-          ${botoesExtras}
-        </div>
-      </div>`;
-  }).join('');
-
-  // Mostra/esconde bulk actions
-  const semPlano = itens.filter(it=>it.st.tipo === 'sem-plano').length;
-  const inativas = itens.filter(it=>it.inativa).length;
-  const bulkDiv = document.getElementById('bulk-actions');
-
-  if(semPlano > 0 || inativas > 0){
-    bulkDiv.style.display = 'block';
-    let html = '';
-    if(semPlano > 0){
-      html += `<button class="btn-acao green" style="padding:10px 16px;font-size:12px" onclick="liberarTodosVitalicio()">
-        🎁 Marcar ${semPlano} cliente${semPlano===1?'':'s'} sem plano como Vitalício${semPlano===1?'':'s'} (testers)
-      </button>`;
-    }
-    if(inativas > 0){
-      html += `<button class="btn-acao red" style="padding:10px 16px;font-size:12px" onclick="deletarTodasInativas()">
-        🗑️ Deletar ${inativas} conta${inativas===1?'':'s'} inativa${inativas===1?'':'s'}
-      </button>`;
-    }
-    bulkDiv.innerHTML = html;
-  } else {
-    bulkDiv.style.display = 'none';
-  }
-}
-
-function renderStats(){
-  const itens = Object.values(_grupos);
-  const total = itens.length;
-  let ativos=0, vencendo=0, trial=0, vitalicios=0;
-  itens.forEach(g=>{
-    const st = statusDoGrupo(g);
-    if(st.tipo==='ativo') ativos++;
-    if(st.tipo==='vencendo') vencendo++;
-    if(st.tipo==='trial') trial++;
-    if(st.tipo==='vitalicio') vitalicios++;
-  });
-  const pagantes = ativos + vencendo;
-  document.getElementById('stat-total').textContent = total;
-  document.getElementById('stat-total-sub').textContent = trial+' trial · '+vitalicios+' vitalícios';
-  document.getElementById('stat-ativos').textContent = pagantes;
-  document.getElementById('stat-ativos-sub').textContent = total>0 ? Math.round(pagantes/total*100)+'% pagantes' : '—';
-  document.getElementById('stat-vencendo').textContent = vencendo;
-  const fat = pagantes * PRECO_MENSAL;
-  document.getElementById('stat-fat').textContent = 'R$ '+fat.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-  document.getElementById('stat-fat-sub').textContent = pagantes+' × R$ '+PRECO_MENSAL.toFixed(2).replace('.',',');
-}
-
-// ── AÇÕES ──────────────────────────────────────────────────────────
-window.renovar = async function(codigo, dias){
-  const g = _grupos[codigo];
-  if(!g){ toast('Cliente não encontrado','error'); return; }
-  const atual = g?.info?.validoAte || 0;
-  const base  = Math.max(atual, Date.now());
-  const novo  = base + dias*86400000;
-  await update(ref(db, `grupos/${codigo}/info`), { plano:'pro', validoAte:novo });
-  toast('Renovado por +'+dias+' dias!','success');
-}
-
-window.bloquear = async function(codigo){
-  if(!confirm('Bloquear acesso Pro deste cliente?\n\nEle continua usando o app no plano Free (com limite).')) return;
-  await update(ref(db, `grupos/${codigo}/info`), { plano:'free', validoAte:0 });
-  toast('Cliente movido para Free','success');
-}
-
-window.darVitalicio = async function(codigo){
-  if(!confirm('Dar acesso VITALÍCIO (Pro grátis pra sempre) a este cliente?')) return;
-  const futuroLonge = Date.now() + 99*365*86400000;
-  await update(ref(db, `grupos/${codigo}/info`), { plano:'vitalicio', validoAte:futuroLonge });
-  toast('Cliente agora é vitalício 👑','success');
-}
-
-window.liberarTodosVitalicio = async function(){
-  const semPlano = Object.entries(_grupos).filter(([_,g])=>!g?.info?.plano && (g?.info?.validoAte||0)===0);
-  if(semPlano.length === 0){ toast('Nenhum cliente sem plano','error'); return; }
-  if(!confirm(`Marcar ${semPlano.length} cliente(s) sem plano como Vitalícios?\n\nEles ficarão com Pro de graça pra sempre (testers).`)) return;
-  const futuroLonge = Date.now() + 99*365*86400000;
-  for(const [codigo,_] of semPlano){
-    await update(ref(db, `grupos/${codigo}/info`), { plano:'vitalicio', validoAte:futuroLonge });
-  }
-  toast(`${semPlano.length} cliente(s) liberado(s) como vitalícios 👑`,'success');
-}
-
-window.deletarConta = async function(codigo, nome){
-  if(!confirm(`⚠️ DELETAR CONTA?\n\n"${nome}" (${codigo})\n\nEsta ação é IRREVERSÍVEL. Toda a conta, dados de transações e membros serão removidos.`)) return;
-  if(!confirm(`Tem CERTEZA? Esta é sua última chance!\n\n${nome} será deletado(a) permanentemente.`)) return;
-
-  try {
-    await remove(ref(db, `grupos/${codigo}`));
-    toast(`Conta "${nome}" deletada permanentemente 🗑️`,'success');
-  } catch(err){
-    toast('Erro ao deletar conta','error');
-    console.error(err);
-  }
-}
-
-window.deletarTodasInativas = async function(){
-  const inativas = Object.entries(_grupos).filter(([_,g])=>isContaInativa(g));
-  if(inativas.length === 0){ toast('Nenhuma conta inativa','error'); return; }
-  if(!confirm(`⚠️ DELETAR ${inativas.length} CONTA(S) INATIVA(S)?\n\nEsta ação é IRREVERSÍVEL!\n\nContas a deletar:\n${inativas.map(([_,g])=>nomeDoGrupo(g)).join(', ')}`)) return;
-  if(!confirm(`CONFIRMAÇÃO FINAL: Tem CERTEZA que quer deletar ${inativas.length} conta(s) inativa(s)?\n\nEsta é sua última chance!`)) return;
-
-  let deletadas = 0;
-  for(const [codigo,_] of inativas){
-    try {
-      await remove(ref(db, `grupos/${codigo}`));
-      deletadas++;
-    } catch(err){
-      console.error('Erro ao deletar', codigo, err);
-    }
-  }
-  toast(`${deletadas}/${inativas.length} conta(s) inativa(s) deletada(s) permanentemente 🗑️`,'success');
-}
-
 function toast(msg, tipo){
   const t = document.createElement('div');
   t.className = 'toast '+(tipo||'');
   t.textContent = msg;
   document.body.appendChild(t);
   setTimeout(()=>t.classList.add('show'),10);
-  setTimeout(()=>{ t.classList.remove('show'); setTimeout(()=>t.remove(),300); }, 2400);
+  setTimeout(()=>{ t.classList.remove('show'); setTimeout(()=>t.remove(),300); }, 2600);
+}
+function mostrar(tela){
+  ['tela-login','tela-config','tela-painel'].forEach(id=>$(id).classList.toggle('hide', id!==tela));
+}
+function erroAuth(e){
+  const c = e?.code || '';
+  if(c.includes('invalid-credential')||c.includes('wrong-password')||c.includes('user-not-found')) return 'E-mail ou senha errados';
+  if(c.includes('email-already-in-use')) return 'Esse e-mail já tem conta. Toque em Entrar.';
+  if(c.includes('weak-password')) return 'Senha com pelo menos 6 letras ou números';
+  if(c.includes('invalid-email')) return 'E-mail inválido';
+  if(c.includes('operation-not-allowed')) return 'Ative "E-mail/senha" no Firebase → Authentication';
+  if(c.includes('too-many-requests')) return 'Muitas tentativas. Espere um pouco.';
+  return 'Não deu certo. Tente de novo.';
 }
 
-// ── MODAL DE DETALHES ──────────────────────────────────────────────
-window.abrirDetalhes = function(codigo){
-  const g = _grupos[codigo];
-  if(!g){ toast('Conta não encontrada','error'); return; }
+// ── login ───────────────────────────────────────────────────────────
+window.entrar = async function(){
+  const email = $('email').value.trim(), senha = $('senha').value;
+  if(!email || !senha){ toast('Preencha e-mail e senha','erro'); return; }
+  $('btn-entrar').disabled = true;
+  try{ await signInWithEmailAndPassword(auth, email, senha); abrirPainel(); }
+  catch(e){ toast(erroAuth(e),'erro'); }
+  finally{ $('btn-entrar').disabled = false; }
+}
+window.criarAcesso = async function(){
+  const email = $('email').value.trim(), senha = $('senha').value;
+  if(!email || !senha){ toast('Digite o e-mail e a senha que quer usar','erro'); return; }
+  try{ await createUserWithEmailAndPassword(auth, email, senha); abrirPainel(); }
+  catch(e){ toast(erroAuth(e),'erro'); }
+}
+window.esqueci = async function(){
+  const email = $('email').value.trim();
+  if(!email){ toast('Digite seu e-mail primeiro','erro'); return; }
+  try{ await sendPasswordResetEmail(auth, email); toast('Link para trocar a senha enviado no e-mail','ok'); }
+  catch(e){ toast(erroAuth(e),'erro'); }
+}
+window.sair = async function(){ await signOut(auth); location.reload(); }
+$('senha').addEventListener('keydown', e=>{ if(e.key==='Enter') entrar(); });
 
-  _codigoAtualModal = codigo;
-  const nome = nomeDoGrupo(g);
-  const st = statusDoGrupo(g);
-  const inativa = isContaInativa(g);
-  const criadoEm = g?.criadoEm || Date.now();
-  const agora = Date.now();
-  const diasDesdeGracao = Math.floor((agora - criadoEm) / 86400000);
-  const ultimaAtividade = g?.ultimaAtividade || criadoEm;
-  const diasInativo = Math.floor((agora - ultimaAtividade) / 86400000);
-  const membros = Object.values(g?.membros || {});
-  const transacoes = Object.values(g?.transacoes || {});
-  const totalGasto = Object.values(g?.transacoes || {}).reduce((sum, t)=>sum + (t?.valor || 0), 0);
-
-  const dataGracao = new Date(criadoEm);
-  const dataUltimaAtividade = new Date(ultimaAtividade);
-
-  let html = `
-    <div class="info-group">
-      <div class="info-label">Nome da Conta</div>
-      <div class="info-valor destaque">${nome}</div>
-      <div style="font-size:11px;color:var(--text3);margin-top:4px">Código: ${codigo}</div>
-    </div>
-
-    <div class="info-group">
-      <div class="info-label">Status</div>
-      <div class="info-valor">${st.label}</div>
-      <div style="font-size:11px;color:var(--text3);margin-top:4px">${g?.info?.modo === 'grupo' ? '👫 Conta em Grupo' : '👤 Conta Individual'}</div>
-    </div>
-
-    <div class="info-group">
-      <div class="info-label">📅 Criada em</div>
-      <div class="info-valor">${dataGracao.toLocaleDateString('pt-BR')} (${diasDesdeGracao} dia${diasDesdeGracao===1?'':'s'} atrás)</div>
-    </div>
-
-    <div class="info-group">
-      <div class="info-label">⏱️ Última Atividade</div>
-      <div class="info-valor ${diasInativo > 30 ? 'alerta' : ''}">${dataUltimaAtividade.toLocaleDateString('pt-BR')} (${diasInativo} dia${diasInativo===1?'':'s'} atrás)</div>
-    </div>
-
-    <div class="info-group">
-      <div class="info-label">⚠️ Status de Inatividade</div>
-      <div class="info-valor ${inativa ? 'alerta' : ''}">${inativa ? '🔴 INATIVA' : '🟢 Ativa'}</div>
-      ${inativa ? `<div style="font-size:11px;color:var(--orange);margin-top:4px">Esta conta está marcada para exclusão</div>` : ''}
-    </div>
-
-    <div class="info-group">
-      <div class="info-label">👥 Membros</div>
-      <div class="info-valor">${membros.length} membro${membros.length===1?'':'s'}</div>
-      ${membros.length > 0 ? `<div style="font-size:11px;color:var(--text3);margin-top:4px">${membros.map(m=>m?.nome || 'Sem nome').join(', ')}</div>` : ''}
-    </div>
-
-    <div class="info-group">
-      <div class="info-label">💰 Dados Financeiros</div>
-      <div class="info-valor">${transacoes.length} transação${transacoes.length===1?'':'es'}</div>
-      <div style="font-size:11px;color:var(--text3);margin-top:4px">Total movimentado: R$ ${totalGasto.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2})}</div>
-    </div>
-
-    ${inativa ? `
-    <div style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:10px;padding:12px;margin-top:16px">
-      <div style="font-size:12px;color:var(--red);font-weight:600">⚠️ ATENÇÃO!</div>
-      <div style="font-size:12px;color:var(--red);margin-top:6px">Esta conta está INATIVA e pode ser deletada. A exclusão é IRREVERSÍVEL!</div>
-    </div>
-    ` : ''}
-  `;
-
-  document.getElementById('modal-titulo').textContent = `${nome} (${codigo})`;
-  document.getElementById('modal-body').innerHTML = html;
-  document.getElementById('btn-deletar-modal').style.display = inativa ? 'block' : 'none';
-  document.getElementById('modal-detalhes').classList.add('show');
+window.copiarRegras = async function(){
+  const txt = REGRAS.replaceAll('ADMIN_UID', auth.currentUser.uid);
+  try{ await navigator.clipboard.writeText(txt); toast('Regras copiadas ✓','ok'); }
+  catch(e){ prompt('Copie as regras:', txt); }
 }
 
-window.fecharModal = function(){
-  document.getElementById('modal-detalhes').classList.remove('show');
-  _codigoAtualModal = null;
+// Tenta ler todas as contas. Se o banco negar, essa conta ainda não é a do dono.
+function abrirPainel(){
+  const u = auth.currentUser;
+  if(!u){ mostrar('tela-login'); return; }
+  let primeiro = true;
+  onValue(ref(db,'grupos'), snap=>{
+    _grupos = snap.val() || {};
+    if(primeiro){
+      primeiro = false;
+      $('topo-email').textContent = u.email || '';
+      mostrar('tela-painel');
+    }
+    render();
+  }, err=>{
+    console.warn(err);
+    $('cfg-email').textContent = u.email || '';
+    $('cfg-uid').textContent = u.uid;
+    mostrar('tela-config');
+  });
+  onValue(ref(db,'usuarios'), snap=>{ _usuarios = snap.val() || {}; render(); }, ()=>{});
 }
 
-window.deletarContaDoModal = async function(){
-  if(!_codigoAtualModal) return;
-  const g = _grupos[_codigoAtualModal];
-  const nome = nomeDoGrupo(g);
-  fecharModal();
-  await deletarConta(_codigoAtualModal, nome);
+(async ()=>{
+  try{ await auth.authStateReady(); }catch(e){}
+  if(auth.currentUser) abrirPainel(); else mostrar('tela-login');
+})();
+
+// ── leitura das contas ──────────────────────────────────────────────
+function statusDe(g){
+  const v = g?.info?.validoAte || 0, p = g?.info?.plano, agora = Date.now();
+  const dias = Math.ceil((v-agora)/DIA);
+  if(p === 'vitalicio') return { tipo:'vitalicio', txt:'Vitalício', cls:'t-roxo', paga:true };
+  if(!p && !v)          return { tipo:'sem-plano', txt:'Sem plano', cls:'t-cinza', paga:false };
+  if(v <= agora)        return { tipo: p==='free'?'free':'vencido', txt: p==='free'?'Grátis':`Venceu ${haQuanto(v)}`, cls: p==='free'?'t-cinza':'t-vermelho', paga:false };
+  if(p === 'trial')     return { tipo:'trial', txt:`Teste · ${dias}d`, cls:'t-azul', paga:false };
+  if(dias <= 7)         return { tipo:'vencendo', txt:`Vence em ${dias}d`, cls:'t-laranja', paga:true };
+  return { tipo:'ativo', txt:`Pro · ${dias}d`, cls:'t-verde', paga:true };
+}
+function nomesDe(g){ return Object.values(g?.membros||{}).map(m=>m?.nome).filter(Boolean); }
+function tituloDe(g){
+  const n = nomesDe(g);
+  if(!n.length) return 'Sem nome';
+  return n.slice(0,3).join(' & ');
+}
+function lancamentos(g){
+  let n=0, ult=0;
+  ['ganhos','gastos','fixos'].forEach(t=>Object.values(g?.[t]||{}).forEach(x=>{ n++; if(x?.ts>ult) ult=x.ts; }));
+  return { n, ult };
+}
+function emailsDe(cod){
+  return Object.entries(_usuarios).filter(([,u])=>u?.grupo===cod).map(([uid,u])=>({uid, ...u}));
+}
+function contaInfo(cod){
+  const g = _grupos[cod] || {};
+  const l = lancamentos(g);
+  const criado = g?.info?.criado || 0;
+  const ultimoUso = Math.max(g?.info?.ultimoAcesso||0, l.ult||0, criado);
+  return { cod, g, st:statusDe(g), titulo:tituloDe(g), nomes:nomesDe(g), lanc:l.n, ultimoLanc:l.ult,
+           criado, ultimoUso, emails:emailsDe(cod), modo: g?.info?.modo==='solo'?'solo':'grupo' };
+}
+function todas(){ return Object.keys(_grupos).map(contaInfo); }
+
+// Parada = ninguém usa há X dias e não está pagando.
+function ehParada(c, dias){ return !c.st.paga && (Date.now()-c.ultimoUso) > dias*DIA; }
+
+// Duplicadas: contas que dividem o mesmo nome de pessoa.
+function gruposDuplicados(lista){
+  const porNome = {};
+  lista.forEach(c=>{
+    new Set(c.nomes.map(normNome).filter(Boolean)).forEach(n=>{ (porNome[n] = porNome[n] || []).push(c); });
+  });
+  const vistos = new Set(), saida = [];
+  Object.entries(porNome)
+    .filter(([,cs])=>cs.length>1)
+    .sort((a,b)=>b[1].length-a[1].length)
+    .forEach(([nome, cs])=>{
+      const chave = cs.map(c=>c.cod).sort().join(',');
+      if(vistos.has(chave)) return;
+      vistos.add(chave);
+      saida.push({ nome, contas:[...cs].sort((a,b)=>b.ultimoUso-a.ultimoUso) });
+    });
+  return saida;
+}
+
+// ── desenho ─────────────────────────────────────────────────────────
+window.setAba = function(a){
+  _aba = a;
+  document.querySelectorAll('.aba').forEach(b=>b.classList.toggle('on', b.dataset.aba===a));
+  ['clientes','duplicadas','paradas'].forEach(x=>$('aba-'+x).classList.toggle('hide', x!==a));
+  render();
+}
+window.setFiltro = function(f){ _filtro = f; render(); }
+window.setDiasParada = function(d){ _diasParada = d; render(); }
+
+const FILTROS = [
+  ['todos','Todos'], ['pagantes','Pagantes'], ['trial','Em teste'], ['vencendo','Vencendo'],
+  ['vencido','Vencidos'], ['free','Grátis'], ['vitalicio','Vitalícios'], ['sem-plano','Sem plano']
+];
+
+function cartao(c, opts={}){
+  const zap = encodeURIComponent(`Olá ${c.nomes[0]||''}! Sobre seu Grana Pro (código ${c.cod})...`);
+  const emails = c.emails.map(u=>esc(u.email)).filter(Boolean).join(', ');
+  return `
+  <div class="conta ${opts.parada?'parada':''}">
+    <div class="c-top" onclick="abrirDetalhes('${esc(c.cod)}')">
+      <div class="c-av">${c.modo==='solo'?'👤':'👫'}</div>
+      <div class="c-main">
+        <div class="c-nome">${esc(c.titulo)}</div>
+        <div class="c-meta">
+          <span class="cod">${esc(c.cod)}</span>
+          <span>Usou <b>${haQuanto(c.ultimoUso)}</b></span>
+          <span>${c.lanc} lançamento${c.lanc===1?'':'s'}</span>
+        </div>
+        ${emails ? `<div class="c-meta">✉️ ${emails}</div>` : ''}
+      </div>
+      <span class="tag ${c.st.cls}">${esc(c.st.txt)}</span>
+    </div>
+    ${opts.acoes ? `<div class="c-acoes">${opts.acoes}</div>` : `
+    <div class="c-acoes">
+      <button class="ac verde" onclick="renovar('${esc(c.cod)}',30)">+30 dias</button>
+      <button class="ac verde" onclick="renovar('${esc(c.cod)}',365)">+1 ano</button>
+      <button class="ac roxo" onclick="darVitalicio('${esc(c.cod)}')">👑 Vitalício</button>
+      <a class="ac zap" href="https://wa.me/?text=${zap}" target="_blank" rel="noopener">💬</a>
+      <button class="ac" onclick="abrirDetalhes('${esc(c.cod)}')">Detalhes</button>
+    </div>`}
+  </div>`;
+}
+
+window.render = function(){
+  if($('tela-painel').classList.contains('hide')) return;
+  const lista = todas();
+
+  // números
+  const pag = lista.filter(c=>c.st.tipo==='ativo'||c.st.tipo==='vencendo').length;
+  const trial = lista.filter(c=>c.st.tipo==='trial').length;
+  const vit = lista.filter(c=>c.st.tipo==='vitalicio').length;
+  const venc = lista.filter(c=>c.st.tipo==='vencendo').length;
+  const uso7 = lista.filter(c=>Date.now()-c.ultimoUso < 7*DIA).length;
+  $('s-total').textContent = lista.length;
+  $('s-total-s').textContent = `${trial} em teste · ${vit} vitalícios`;
+  $('s-pag').textContent = pag;
+  $('s-pag-s').textContent = venc ? `${venc} vencendo esta semana` : 'nenhum vencendo';
+  $('s-fat').textContent = fmtR(pag*PRECO_MENSAL);
+  $('s-fat-s').textContent = `${pag} × ${fmtR(PRECO_MENSAL)}`;
+  $('s-uso').textContent = uso7;
+  $('s-uso-s').textContent = lista.length ? Math.round(uso7/lista.length*100)+'% das contas' : '';
+
+  const dups = gruposDuplicados(lista);
+  const paradas = lista.filter(c=>ehParada(c,_diasParada)).sort((a,b)=>a.ultimoUso-b.ultimoUso);
+  $('n-clientes').textContent = lista.length;
+  $('n-dup').textContent = dups.length;
+  $('n-par').textContent = paradas.length;
+
+  if(_aba==='clientes'){
+    $('chips').innerHTML = FILTROS.map(([f,t])=>{
+      const n = f==='todos' ? lista.length : f==='pagantes' ? pag : lista.filter(c=>c.st.tipo===f).length;
+      return `<button class="chip ${_filtro===f?'on':''}" onclick="setFiltro('${f}')">${t} · ${n}</button>`;
+    }).join('');
+    const busca = normNome($('busca').value);
+    const vis = lista.filter(c=>{
+      if(_filtro==='pagantes' && !(c.st.tipo==='ativo'||c.st.tipo==='vencendo')) return false;
+      if(_filtro!=='todos' && _filtro!=='pagantes' && c.st.tipo!==_filtro) return false;
+      if(busca){
+        const txt = normNome([c.titulo, c.cod, ...c.emails.map(u=>u.email)].join(' '));
+        if(!txt.includes(busca)) return false;
+      }
+      return true;
+    }).sort((a,b)=>b.ultimoUso-a.ultimoUso);
+    $('lista').innerHTML = vis.length ? vis.map(c=>cartao(c)).join('') : '<div class="vazio">Nenhuma conta aqui</div>';
+  }
+
+  if(_aba==='duplicadas'){
+    $('lista-dup').innerHTML = dups.length ? dups.map(d=>{
+      const [emUso, ...outras] = d.contas;
+      const apagaveis = outras.filter(c=>!c.st.paga);
+      return `<div class="dup">
+        <div class="dup-h"><h3>“${esc(d.contas[0].nomes.find(n=>normNome(n)===d.nome) || d.nome)}” · ${d.contas.length} contas</h3></div>
+        ${d.contas.map((c,i)=>`
+          <div class="dup-linha">
+            <div class="c-av">${c.modo==='solo'?'👤':'👫'}</div>
+            <div class="c-main" style="cursor:pointer" onclick="abrirDetalhes('${esc(c.cod)}')">
+              <div class="c-nome">${esc(c.titulo)} <span class="cod" style="font-size:12px">${esc(c.cod)}</span></div>
+              <div class="c-meta"><span>Criada ${fmtData(c.criado)}</span><span>Usou <b>${haQuanto(c.ultimoUso)}</b></span><span>${c.lanc} lanç.</span></div>
+            </div>
+            ${i===0 ? '<span class="tag t-verde">Em uso</span>' : `<span class="tag ${c.st.paga?c.st.cls:'t-laranja'}">${c.st.paga?esc(c.st.txt):'Parada'}</span>`}
+            ${i>0 && !c.st.paga ? `<button class="ac verm" onclick="apagarConta('${esc(c.cod)}')">🗑️ Apagar</button>` : ''}
+          </div>`).join('')}
+        ${apagaveis.length>1 ? `<button class="ac verm" style="margin-top:10px" onclick="apagarVarias('${apagaveis.map(c=>c.cod).join(',')}')">🗑️ Apagar as ${apagaveis.length} paradas e manter ${esc(emUso.cod)}</button>` : ''}
+      </div>`;
+    }).join('') : '<div class="vazio">Nenhuma conta duplicada 🎉</div>';
+  }
+
+  if(_aba==='paradas'){
+    $('chips-par').innerHTML = [15,30,60,90].map(d=>`<button class="chip ${_diasParada===d?'on':''}" onclick="setDiasParada(${d})">Sem uso há ${d}+ dias</button>`).join('');
+    $('bulk-par').innerHTML = paradas.length>1 ? `<button class="ac verm" style="margin-bottom:12px;padding:10px 14px" onclick="apagarVarias('${paradas.map(c=>c.cod).join(',')}')">🗑️ Apagar todas as ${paradas.length} paradas</button>` : '';
+    $('lista-par').innerHTML = paradas.length ? paradas.map(c=>cartao(c,{parada:true, acoes:
+      `<button class="ac" onclick="abrirDetalhes('${esc(c.cod)}')">Detalhes</button><button class="ac verm" onclick="apagarConta('${esc(c.cod)}')">🗑️ Apagar</button>`})).join('') : '<div class="vazio">Nenhuma conta parada 🎉</div>';
+  }
+
+  if(_modalCod && $('modal').classList.contains('on')) desenharModal();
+}
+
+// ── ações ───────────────────────────────────────────────────────────
+async function gravarPlano(cod, plano, validoAte, msg){
+  try{ await update(ref(db,`grupos/${cod}/info`), { plano, validoAte }); toast(msg,'ok'); }
+  catch(e){ console.warn(e); toast('Não deu pra salvar','erro'); }
+}
+window.renovar = function(cod, dias){
+  const atual = _grupos[cod]?.info?.validoAte || 0;
+  gravarPlano(cod, 'pro', Math.max(atual, Date.now()) + dias*DIA, `+${dias} dias de Pro ✓`);
+}
+window.darVitalicio = function(cod){
+  if(!confirm(`Dar Pro VITALÍCIO (grátis pra sempre) para ${tituloDe(_grupos[cod])}?`)) return;
+  gravarPlano(cod, 'vitalicio', VITALICIO_ATE(), 'Agora é vitalício 👑');
+}
+window.voltarGratis = function(cod){
+  if(!confirm(`Tirar o Pro de ${tituloDe(_grupos[cod])}?\n\nA conta continua funcionando no plano grátis (com limite).`)) return;
+  gravarPlano(cod, 'free', 0, 'Conta voltou para o grátis');
+}
+window.definirValidade = function(cod){
+  const v = $('m-data').value;
+  if(!v){ toast('Escolha a data','erro'); return; }
+  const [a,m,d] = v.split('-').map(Number);
+  const ts = new Date(a, m-1, d, 23, 59).getTime();
+  gravarPlano(cod, 'pro', ts, `Pro até ${fmtData(ts)} ✓`);
+}
+window.tirarAcesso = async function(cod, uid, email){
+  if(!confirm(`Tirar ${email||'esta pessoa'} desta conta?\n\nEla não consegue mais abrir os dados daqui.`)) return;
+  try{
+    await update(ref(db), { [`grupos/${cod}/acesso/${uid}`]: null, [`usuarios/${uid}`]: null });
+    toast('Acesso removido','ok');
+  }catch(e){ toast('Não deu pra remover','erro'); }
+}
+
+// Apaga a conta e solta quem estava ligado a ela (a pessoa volta para a tela de criar conta).
+async function apagar(cods){
+  const ups = {};
+  cods.forEach(cod=>{
+    ups[`grupos/${cod}`] = null;
+    emailsDe(cod).forEach(u=>{ ups[`usuarios/${u.uid}`] = null; });
+  });
+  await update(ref(db), ups);
+}
+window.apagarConta = async function(cod){
+  const c = contaInfo(cod);
+  if(!confirm(`APAGAR a conta "${c.titulo}" (${cod})?\n\n${c.lanc} lançamentos serão apagados.\nUsada pela última vez: ${haQuanto(c.ultimoUso)}.\n\nNão dá pra desfazer.`)) return;
+  try{ await apagar([cod]); fecharModal(); toast('Conta apagada','ok'); }
+  catch(e){ console.warn(e); toast('Não deu pra apagar','erro'); }
+}
+window.apagarVarias = async function(lista){
+  const cods = lista.split(',').filter(Boolean);
+  const nomes = cods.map(cod=>`• ${tituloDe(_grupos[cod])} (${cod})`).join('\n');
+  if(!confirm(`APAGAR ${cods.length} contas?\n\n${nomes}\n\nNão dá pra desfazer.`)) return;
+  try{ await apagar(cods); toast(`${cods.length} contas apagadas`,'ok'); }
+  catch(e){ console.warn(e); toast('Não deu pra apagar','erro'); }
+}
+
+// ── detalhes ────────────────────────────────────────────────────────
+window.abrirDetalhes = function(cod){ _modalCod = cod; desenharModal(); $('modal').classList.add('on'); }
+window.fecharModal = function(){ $('modal').classList.remove('on'); _modalCod = null; }
+function desenharModal(){
+  const cod = _modalCod;
+  if(!_grupos[cod]){ fecharModal(); return; }
+  const c = contaInfo(cod);
+  const g = c.g;
+  const n = t => Object.keys(g?.[t]||{}).length;
+  const membros = Object.entries(g?.membros||{});
+  const acesso = g?.acesso || {};
+  const validade = g?.info?.validoAte || 0;
+  const dataIso = validade && c.st.tipo!=='vitalicio' ? new Date(validade).toISOString().slice(0,10) : '';
+  const zap = encodeURIComponent(`Olá ${c.nomes[0]||''}! Sobre seu Grana Pro (código ${cod})...`);
+  $('modal-c').innerHTML = `
+    <div class="m-h">
+      <div class="c-av">${c.modo==='solo'?'👤':'👫'}</div>
+      <h2>${esc(c.titulo)}</h2>
+      <button class="x" onclick="fecharModal()">✕</button>
+    </div>
+    <div class="grade">
+      <div class="cel"><div class="cel-l">Código</div><div class="cel-v cod">${esc(cod)}</div></div>
+      <div class="cel"><div class="cel-l">Plano</div><div class="cel-v"><span class="tag ${c.st.cls}">${esc(c.st.txt)}</span></div></div>
+      <div class="cel"><div class="cel-l">Criada</div><div class="cel-v">${fmtData(c.criado)}</div></div>
+      <div class="cel"><div class="cel-l">Último uso</div><div class="cel-v">${haQuanto(c.ultimoUso)}</div></div>
+      <div class="cel"><div class="cel-l">Vale até</div><div class="cel-v">${c.st.tipo==='vitalicio'?'Para sempre':fmtData(validade)}</div></div>
+      <div class="cel"><div class="cel-l">Tipo</div><div class="cel-v">${c.modo==='solo'?'Individual':'Casal / família'}</div></div>
+      <div class="cel"><div class="cel-l">Ganhos · Gastos</div><div class="cel-v">${n('ganhos')} · ${n('gastos')}</div></div>
+      <div class="cel"><div class="cel-l">Contas fixas</div><div class="cel-v">${n('fixos')}</div></div>
+    </div>
+
+    <div class="secao">Pessoas na conta</div>
+    ${membros.map(([pid,m])=>`<div class="pessoa"><span style="color:${esc(m?.cor||'var(--gold)')}">●</span><span>${esc(m?.nome||'Sem nome')}</span><small style="color:var(--text3)">${esc(pid)}</small></div>`).join('') || '<div class="pessoa"><span>Ninguém</span></div>'}
+
+    <div class="secao">Logins com acesso</div>
+    ${Object.keys(acesso).length ? Object.entries(acesso).map(([uid,pid])=>{
+      const u = _usuarios[uid];
+      const email = u?.email || 'sem e-mail';
+      return `<div class="pessoa"><span>✉️ ${esc(email)} <small style="color:var(--text3)">(${esc(pid)})</small></span><button class="ac verm" onclick="tirarAcesso('${esc(cod)}','${esc(uid)}','${esc(email)}')">Tirar</button></div>`;
+    }).join('') : '<div class="pessoa"><span style="color:var(--text3)">Ainda ninguém entrou com senha nesta conta</span></div>'}
+
+    <div class="secao">Plano</div>
+    <div class="c-acoes" style="margin-top:0">
+      <button class="ac verde" onclick="renovar('${esc(cod)}',30)">+30 dias</button>
+      <button class="ac verde" onclick="renovar('${esc(cod)}',90)">+90 dias</button>
+      <button class="ac verde" onclick="renovar('${esc(cod)}',365)">+1 ano</button>
+      <button class="ac roxo" onclick="darVitalicio('${esc(cod)}')">👑 Vitalício</button>
+      <button class="ac" onclick="voltarGratis('${esc(cod)}')">🚫 Voltar p/ grátis</button>
+    </div>
+    <div class="lbl">Ou escolha até quando vale</div>
+    <div class="linha-data">
+      <input class="inp" type="date" id="m-data" value="${dataIso}"/>
+      <button class="ac verde" onclick="definirValidade('${esc(cod)}')">Salvar</button>
+    </div>
+
+    <div class="c-acoes" style="margin-top:18px">
+      <a class="ac zap" href="https://wa.me/?text=${zap}" target="_blank" rel="noopener">💬 WhatsApp</a>
+      <button class="ac verm" onclick="apagarConta('${esc(cod)}')">🗑️ Apagar conta</button>
+    </div>`;
 }
 </script>
-
 </body>
 </html>

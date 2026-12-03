@@ -18,6 +18,7 @@
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import { getDatabase, ref, set, onValue, push, remove, get, update, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyCfB9cUJ5uQSrYsrglJ4yC-QtorFKCj4UI",
@@ -31,6 +32,7 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
+const auth = getAuth(app);
 
 const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const now = new Date();
@@ -503,27 +505,141 @@ function attachSwipe(containerId){
 // ── SKELETON LOADING ───────────────────────────────────────────────────────
 let _skeletonHidden = false;
 
-// ── TELA INICIAL ───────────────────────────────────────────────────────────
-function init(){
+// ── TELA INICIAL / LOGIN ─────────────────────────────────────────────────────
+// Cada pessoa entra com e-mail e senha (Firebase Auth). O vínculo fica em:
+//   usuarios/{uid}              → {grupo, perfil, nome, modo, email}
+//   grupos/{codigo}/acesso/{uid} → perfil (quem pode ler/gravar a conta)
+// Contas antigas (só com código no aparelho) criam o login uma vez e são ligadas sozinhas.
+let _loginModo = 'entrar'; // 'entrar' | 'criar' | 'migrar'
+
+function lerLocal(){
   const code   = localStorage.getItem('grana_code');
   const perfil = localStorage.getItem('grana_perfil');
   const nome   = localStorage.getItem('grana_nome');
   const modo   = localStorage.getItem('grana_modo');
-  if(code && perfil && nome && modo){
-    grupoCode = code;
-    meuPerfil = perfil;
-    meuNome   = nome;
-    modoApp   = modo;
-    membroAtivo = perfil; // garante perfil correto ao reabrir
-    iniciarApp();
-  } else {
+  if(!(code && perfil && nome && modo)) return null;
+  return { code, perfil, nome, modo, uid: localStorage.getItem('grana_uid') || null };
+}
+function aplicarConta(c){
+  grupoCode = c.code; meuPerfil = c.perfil; meuNome = c.nome; modoApp = c.modo;
+  membroAtivo = c.perfil;
+}
+
+async function init(){
+  try{ await auth.authStateReady(); }catch(e){}
+  const user  = auth.currentUser;
+  const local = lerLocal();
+  if(user){
+    if(local && local.uid === user.uid){ aplicarConta(local); iniciarApp(); return; }
+    if(await entrarComUsuario(user, local)) return;
     showScreen('tela-boas-vindas');
+    return;
   }
+  abrirLogin(local ? 'migrar' : 'entrar');
+}
+
+// Depois do login: acha a conta da pessoa (no banco ou a antiga do aparelho) e abre o app.
+async function entrarComUsuario(user, local){
+  let u = null;
+  try{ const s = await get(ref(db,`usuarios/${user.uid}`)); u = s.val(); }catch(e){}
+  if(u && u.grupo && u.perfil){
+    aplicarConta({ code:u.grupo, perfil:u.perfil, nome:u.nome||'Você', modo:u.modo||'grupo' });
+    salvarLocal();
+    iniciarApp();
+    return true;
+  }
+  if(local){
+    try{ await vincularConta(local.code, local.perfil, local.nome, local.modo); }
+    catch(e){ showToast('Não deu pra ligar sua conta. Confira a internet.','error'); return false; }
+    iniciarApp();
+    return true;
+  }
+  return false;
+}
+
+// Liga o login (uid) à conta. A ordem importa: primeiro o acesso, depois o resto.
+async function vincularConta(code, perfil, nome, modo){
+  const user = auth.currentUser;
+  await set(ref(db,`grupos/${code}/acesso/${user.uid}`), perfil);
+  try{
+    await set(ref(db,`usuarios/${user.uid}`), { grupo:code, perfil, nome, modo, email:user.email||'', ts:Date.now() });
+  }catch(e){ console.warn('usuarios', e); }
+  aplicarConta({ code, perfil, nome, modo });
+  salvarLocal();
+}
+
+window.abrirLogin = function(modo){
+  _loginModo = modo;
+  const t = document.getElementById('login-titulo');
+  const sub = document.getElementById('login-sub');
+  const btn = document.getElementById('btn-login');
+  const troca = document.getElementById('login-troca');
+  document.getElementById('box-login-senha2').style.display = modo==='entrar' ? 'none' : 'block';
+  document.getElementById('btn-esqueci').style.display = modo==='entrar' ? 'block' : 'none';
+  if(modo==='migrar'){
+    t.textContent = 'Proteja sua conta';
+    sub.innerHTML = 'Agora o Grana Pro tem senha. Crie seu e-mail e senha <b>uma vez só</b>. Seus lançamentos continuam todos aqui.';
+    btn.textContent = 'Criar senha e continuar';
+    troca.innerHTML = 'Já criou sua senha em outro aparelho?<a onclick="abrirLogin(\'entrar\')">Entrar</a>';
+  } else if(modo==='criar'){
+    t.textContent = 'Criar conta';
+    sub.textContent = 'Use seu e-mail e escolha uma senha.';
+    btn.textContent = 'Criar conta';
+    troca.innerHTML = 'Já tem conta? <a onclick="abrirLogin(\'entrar\')">Entrar</a>';
+  } else {
+    t.textContent = 'Entrar';
+    sub.textContent = 'Entre com seu e-mail e senha.';
+    btn.textContent = 'Entrar';
+    troca.innerHTML = lerLocal()
+      ? 'Ainda não criou sua senha? <a onclick="abrirLogin(\'migrar\')">Criar agora</a>'
+      : 'Primeira vez aqui? <a onclick="abrirLogin(\'criar\')">Criar conta</a>';
+  }
+  showScreen('tela-login');
+}
+
+function erroLogin(e){
+  const c = (e && e.code) || '';
+  if(c.includes('email-already-in-use')) return 'Esse e-mail já tem conta. Toque em "Entrar".';
+  if(c.includes('invalid-email'))        return 'E-mail inválido.';
+  if(c.includes('weak-password'))        return 'A senha precisa ter pelo menos 6 letras ou números.';
+  if(c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found'))
+                                          return 'E-mail ou senha errados.';
+  if(c.includes('too-many-requests'))    return 'Muitas tentativas. Espere um pouco e tente de novo.';
+  if(c.includes('network'))              return 'Sem internet. Confira a conexão.';
+  if(c.includes('operation-not-allowed'))return 'Login ainda não liberado. Fale com o suporte.';
+  return 'Não deu certo. Tente de novo.';
+}
+
+window.enviarLogin = async function(){
+  const email = document.getElementById('inp-email').value.trim();
+  const senha = document.getElementById('inp-senha').value;
+  const senha2 = document.getElementById('inp-senha2').value;
+  if(!email || !senha){ showToast('Preencha e-mail e senha!','error'); return; }
+  if(_loginModo !== 'entrar' && senha !== senha2){ showToast('As duas senhas não estão iguais','error'); return; }
+  const btn = document.getElementById('btn-login');
+  btn.disabled = true;
+  try{
+    let cred;
+    if(_loginModo === 'entrar') cred = await signInWithEmailAndPassword(auth, email, senha);
+    else cred = await createUserWithEmailAndPassword(auth, email, senha);
+    const ok = await entrarComUsuario(cred.user, lerLocal());
+    if(!ok) showScreen('tela-boas-vindas');
+  }catch(e){
+    console.warn(e);
+    showToast(erroLogin(e),'error');
+  }finally{ btn.disabled = false; }
+}
+
+window.esqueciSenha = async function(){
+  const email = document.getElementById('inp-email').value.trim();
+  if(!email){ showToast('Digite seu e-mail primeiro','error'); return; }
+  try{
+    await sendPasswordResetEmail(auth, email);
+    showToast('Enviamos um link no seu e-mail para trocar a senha');
+  }catch(e){ showToast(erroLogin(e),'error'); }
 }
 
 window.selecionarModo = function(modo){
-  // Modo Casal/Família é Pro — só bloqueia se já tiver conta logada
-  // Para nova conta, libera (vai começar com trial 7 dias)
   modoApp = modo;
   showScreen('tela-cadastro');
   document.getElementById('subtitulo-cadastro').textContent = modo==='solo'
@@ -532,41 +648,42 @@ window.selecionarModo = function(modo){
   document.getElementById('box-criar-grupo').style.display       = modo==='solo' ? 'none' : 'block';
   document.getElementById('btn-solo-entrar').style.display       = modo==='solo' ? 'block' : 'none';
   document.getElementById('box-recuperar-solo').style.display    = modo==='solo' ? 'block' : 'none';
-  document.getElementById('box-codigo-solo-exibido').style.display = 'none';
+}
+
+// Cria uma conta nova (solo ou grupo) com 7 dias de Pro grátis.
+async function criarConta(code, modo, nome){
+  const trialFim = Date.now() + TRIAL_DIAS*86400000;
+  await set(ref(db,`grupos/${code}/info`),{modo, criado:Date.now(), plano:'trial', validoAte:trialFim});
+  await vincularConta(code, 'p1', nome, modo);
+  await set(ref(db,`grupos/${code}/membros/p1`),{nome, cor:'#d4af37', ts:Date.now()});
 }
 
 window.entrarSolo = async function(){
   const nome = document.getElementById('inp-nome').value.trim();
   if(!nome){ showToast('Digite seu nome!','error'); return; }
-  meuNome   = nome;
-  grupoCode = 'solo_' + gerarCodigo();
-  meuPerfil = 'p1';
-  membroAtivo = 'p1';
-  const trialFim = Date.now() + TRIAL_DIAS*86400000;
-  await set(ref(db,`grupos/${grupoCode}/info`),{modo:'solo', criado:Date.now(), plano:'trial', validoAte:trialFim});
-  await set(ref(db,`grupos/${grupoCode}/membros/p1`),{nome, cor:'#d4af37', ts:Date.now()});
-  salvarLocal();
-  document.getElementById('codigo-solo-gerado').textContent = grupoCode;
-  document.getElementById('box-codigo-solo-exibido').style.display = 'block';
-  document.getElementById('btn-solo-entrar').style.display = 'none';
-  document.getElementById('box-recuperar-solo').style.display = 'none';
+  if(!auth.currentUser){ abrirLogin('criar'); return; }
+  try{ await criarConta('solo_' + gerarCodigo(), 'solo', nome); }
+  catch(e){ console.warn(e); showToast('Não deu pra criar a conta. Confira a internet.','error'); return; }
+  irParaApp();
 }
 
+// Conta antiga individual: entrar digitando o código.
 window.recuperarSolo = async function(){
-  const codigo = document.getElementById('inp-codigo-solo').value.trim().toUpperCase();
+  // Códigos individuais começam com "solo_" minúsculo (o resto é maiúsculo)
+  const codigo = document.getElementById('inp-codigo-solo').value.trim().toUpperCase().replace(/^SOLO_/, 'solo_');
   if(!codigo){ showToast('Digite seu código!','error'); return; }
-  const snap = await get(ref(db,`grupos/${codigo}/info`));
-  if(!snap.exists()){ showToast('Código não encontrado!','error'); return; }
-  const info = snap.val();
-  if(info.modo !== 'solo'){ showToast('Este é um código de grupo, não individual','error'); return; }
-  const membrosSnap = await get(ref(db,`grupos/${codigo}/membros/p1`));
-  if(!membrosSnap.exists()){ showToast('Conta não encontrada','error'); return; }
-  grupoCode   = codigo;
-  meuPerfil   = 'p1';
-  membroAtivo = 'p1';
-  modoApp     = 'solo';
-  meuNome     = membrosSnap.val().nome || 'Você';
-  salvarLocal();
+  if(!auth.currentUser){ abrirLogin('entrar'); return; }
+  const uid = auth.currentUser.uid;
+  try{ await set(ref(db,`grupos/${codigo}/acesso/${uid}`), 'p1'); }
+  catch(e){ showToast('Código não encontrado!','error'); return; }
+  const info = (await get(ref(db,`grupos/${codigo}/info`))).val();
+  const m1 = (await get(ref(db,`grupos/${codigo}/membros/p1`))).val();
+  if(!info || info.modo !== 'solo' || !m1){
+    remove(ref(db,`grupos/${codigo}/acesso/${uid}`)).catch(()=>{});
+    showToast(info && info.modo !== 'solo' ? 'Este é um código de grupo, não individual' : 'Conta não encontrada','error');
+    return;
+  }
+  await vincularConta(codigo, 'p1', m1.nome || 'Você', 'solo');
   showToast('Bem-vindo de volta, '+meuNome+'!');
   iniciarApp();
 }
@@ -574,15 +691,10 @@ window.recuperarSolo = async function(){
 window.criarGrupo = async function(){
   const nome = document.getElementById('inp-nome').value.trim();
   if(!nome){ showToast('Digite seu nome!','error'); return; }
-  meuNome   = nome;
-  grupoCode = gerarCodigo();
-  meuPerfil = 'p1';
-  membroAtivo = 'p1';
-  const cores = ['#d4af37','#f97316','#10b981','#ec4899','#3b82f6','#8b5cf6'];
-  const trialFim = Date.now() + TRIAL_DIAS*86400000;
-  await set(ref(db,`grupos/${grupoCode}/info`),{modo:'grupo', criado:Date.now(), plano:'trial', validoAte:trialFim});
-  await set(ref(db,`grupos/${grupoCode}/membros/p1`),{nome, cor:cores[0], ts:Date.now()});
-  salvarLocal();
+  if(!auth.currentUser){ abrirLogin('criar'); return; }
+  const code = gerarCodigo();
+  try{ await criarConta(code, 'grupo', nome); }
+  catch(e){ console.warn(e); showToast('Não deu pra criar o grupo. Confira a internet.','error'); return; }
   document.getElementById('codigo-gerado').textContent = grupoCode;
   document.getElementById('box-codigo-exibido').style.display = 'block';
   document.getElementById('btn-entrar-app').style.display = 'block';
@@ -592,35 +704,37 @@ window.entrarGrupo = async function(){
   const nome   = document.getElementById('inp-nome').value.trim();
   const codigo = document.getElementById('inp-codigo').value.trim().toUpperCase();
   if(!nome||!codigo){ showToast('Preencha nome e código!','error'); return; }
-  const snap = await get(ref(db,`grupos/${codigo}/info`));
-  if(!snap.exists()){ showToast('Código não encontrado!','error'); return; }
-  const membrosSnap   = await get(ref(db,`grupos/${codigo}/membros`));
-  const membrosAtuais = membrosSnap.val()||{};
-  grupoCode = codigo;
-  meuNome   = nome;
+  if(!auth.currentUser){ abrirLogin('entrar'); return; }
+  const uid = auth.currentUser.uid;
+  // Primeiro pede acesso (o banco só deixa se o código existir); depois lê os membros.
+  try{ await set(ref(db,`grupos/${codigo}/acesso/${uid}`), '?'); }
+  catch(e){ showToast('Código não encontrado!','error'); return; }
+  const info = (await get(ref(db,`grupos/${codigo}/info`))).val();
+  if(!info){
+    remove(ref(db,`grupos/${codigo}/acesso/${uid}`)).catch(()=>{});
+    showToast('Código não encontrado!','error'); return;
+  }
+  const membrosAtuais = (await get(ref(db,`grupos/${codigo}/membros`))).val()||{};
 
-  // BUG FIX: comparação case-insensitive + trim pra evitar duplicação
+  // comparação case-insensitive + trim pra evitar duplicação
   const nomeNorm = nome.toLowerCase().trim();
   const entradaExistente = Object.entries(membrosAtuais)
     .find(([,v])=>(v.nome||'').toLowerCase().trim()===nomeNorm);
+  let perfil, nomeFinal = nome;
   if(entradaExistente){
-    const [idExistente, dadosExistente] = entradaExistente;
-    meuPerfil   = idExistente;
-    membroAtivo = idExistente;
-    meuNome     = dadosExistente.nome; // usa o nome original cadastrado
-    showToast('Bem-vindo de volta, '+meuNome+'!');
+    perfil    = entradaExistente[0];
+    nomeFinal = entradaExistente[1].nome; // usa o nome original cadastrado
+    showToast('Bem-vindo de volta, '+nomeFinal+'!');
   } else {
     const existentes = new Set(Object.keys(membrosAtuais));
     const cores = ['#d4af37','#f97316','#10b981','#ec4899','#3b82f6','#8b5cf6'];
     // Procura o primeiro "pN" livre — evita colisão se alguém foi removido antes
     let n = 1;
     while(existentes.has('p'+n)) n++;
-    const novoId = 'p'+n;
-    meuPerfil   = novoId;
-    membroAtivo = novoId;
-    await set(ref(db,`grupos/${codigo}/membros/${novoId}`),{nome, cor:cores[(n-1)%cores.length], ts:Date.now()});
+    perfil = 'p'+n;
+    await set(ref(db,`grupos/${codigo}/membros/${perfil}`),{nome, cor:cores[(n-1)%cores.length], ts:Date.now()});
   }
-  salvarLocal();
+  await vincularConta(codigo, perfil, nomeFinal, info.modo || 'grupo');
   iniciarApp();
 }
 
@@ -635,6 +749,7 @@ function salvarLocal(){
   localStorage.setItem('grana_perfil', meuPerfil);
   localStorage.setItem('grana_nome',   meuNome);
   localStorage.setItem('grana_modo',   modoApp);
+  if(auth.currentUser) localStorage.setItem('grana_uid', auth.currentUser.uid);
 }
 
 // ── INICIAR APP ────────────────────────────────────────────────────────────
@@ -645,6 +760,12 @@ function iniciarApp(){
   document.getElementById('header-mes').textContent = getMesAtivo();
   carregarMeta();
   escutarDados();
+  // Marca o último uso (o painel admin usa para achar contas paradas). 1x por dia basta.
+  const hoje = new Date().toDateString();
+  if(localStorage.getItem('grana_ult_acesso') !== hoje){
+    update(ref(db,`grupos/${grupoCode}/info`), { ultimoAcesso: Date.now() })
+      .then(()=>localStorage.setItem('grana_ult_acesso', hoje)).catch(()=>{});
+  }
   maybeMostrarWelcome();
 }
 
@@ -662,7 +783,7 @@ function escutarDados(){
       const restaurado = (v.validoAte||0) > Date.now() + 10*365*86400000 ? 'vitalicio' : 'pro';
       const ups = { [`info/plano`]: restaurado };
       Object.entries(metas).forEach(([pid, p])=>{ if(p && typeof p==='object') ups[`planoDia/${pid}`] = p; });
-      update(ref(db,`grupos/${grupoCode}`), ups);
+      update(ref(db,`grupos/${grupoCode}`), ups).catch(()=>{});
       _info = { ...v, plano: restaurado };
       atualizarBadgesPlano();
       return;
@@ -672,12 +793,20 @@ function escutarDados(){
       // Tester antigo ganha Pro de graça pra sempre
       const futuroLonge = Date.now() + 99*365*86400000; // ~99 anos
       _info = { plano:'vitalicio', validoAte:futuroLonge, modo:v.modo||modoApp };
-      update(ref(db,`grupos/${grupoCode}/info`), {plano:'vitalicio', validoAte:futuroLonge});
+      update(ref(db,`grupos/${grupoCode}/info`), {plano:'vitalicio', validoAte:futuroLonge}).catch(()=>{});
     } else {
       _info = v;
     }
     atualizarBadgesPlano();
     if(typeof renderMeu === 'function' && document.getElementById('sec-meu')?.classList.contains('active')) renderMeu();
+  }, err=>{
+    // Sem permissão: a conta foi apagada ou o acesso foi tirado no painel.
+    console.warn('info', err);
+    if(String(err?.code||err?.message||'').toLowerCase().includes('permission')){
+      ['grana_code','grana_perfil','grana_nome','grana_modo','grana_uid'].forEach(k=>localStorage.removeItem(k));
+      showToast('Essa conta não está mais disponível','error');
+      setTimeout(()=>location.reload(), 1800);
+    }
   });
 
   onValue(ref(db,`grupos/${grupoCode}/membros`), snap=>{
@@ -3955,18 +4084,19 @@ window.compartilharCodigo = function(){
 }
 
 window.desconectar = function(){
-  const code = localStorage.getItem('grana_code');
-  const msg = modoApp==='solo'
-    ? `Seu código de acesso é:\n\n${code}\n\nGuarde-o para recuperar sua conta depois.\n\nDeseja sair?`
-    : 'Sair da conta?';
-  if(!confirm(msg)) return;
-  ['grana_code','grana_perfil','grana_nome','grana_modo'].forEach(k=>localStorage.removeItem(k));
+  if(!confirm('Sair da conta? Para entrar de novo, use seu e-mail e senha.')) return;
+  sairDoLogin();
+}
+window.sairDoLogin = async function(){
+  ['grana_code','grana_perfil','grana_nome','grana_modo','grana_uid'].forEach(k=>localStorage.removeItem(k));
+  try{ await signOut(auth); }catch(e){}
   location.reload();
 }
 
 window.abrirConfiguracoes = function(){
   const code = localStorage.getItem('grana_code') || '';
   document.getElementById('config-codigo').textContent = code;
+  document.getElementById('config-email').textContent = auth.currentUser?.email || '—';
   document.getElementById('modal-config').classList.add('show');
   _syncTemaUI();
 }
@@ -4277,6 +4407,12 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 
 /* ── CADASTRO ── */
 #tela-cadastro{align-items:center;justify-content:center;padding:32px 24px;background:var(--bg);}
+#tela-login{align-items:center;justify-content:center;padding:32px 24px;background:var(--bg);}
+#tela-login .bv-logo-wrap{margin-bottom:18px;}
+#tela-login .cad-sub{max-width:340px;line-height:1.5;margin-bottom:22px;}
+#tela-login .inp{margin-bottom:14px;}
+.login-troca{font-size:13px;color:var(--text2);text-align:center;margin-top:10px;max-width:340px;}
+.login-troca a{color:var(--gold);font-weight:700;cursor:pointer;text-decoration:underline;margin-left:4px;}
 .cad-titulo{font-family:'Inter',sans-serif;font-size:24px;font-weight:800;margin-bottom:6px;color:var(--text);}
 .cad-sub{font-size:14px;color:var(--text2);margin-bottom:32px;text-align:center;}
 .cad-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;width:100%;max-width:360px;margin-bottom:12px;}
@@ -5257,6 +5393,32 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
       <div class="modo-desc">Juntos no controle</div>
     </div>
   </div>
+  <div class="login-troca">Entrou com o e-mail errado? <a onclick="sairDoLogin()">Sair</a></div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════
+     TELA LOGIN (e-mail e senha)
+════════════════════════════════════════════════════════ -->
+<div class="screen" id="tela-login">
+  <div class="bv-logo-wrap">
+    <div class="bv-crown">👑</div>
+    <div class="bv-titulo">Grana Pro</div>
+  </div>
+  <div class="cad-titulo" id="login-titulo">Entrar</div>
+  <div class="cad-sub" id="login-sub">Entre com seu e-mail e senha.</div>
+  <div class="cad-card">
+    <div class="cad-label">E-mail</div>
+    <input class="inp" id="inp-email" type="email" autocomplete="email" inputmode="email" placeholder="seuemail@exemplo.com"/>
+    <div class="cad-label">Senha</div>
+    <input class="inp" id="inp-senha" type="password" autocomplete="current-password" placeholder="Pelo menos 6 letras ou números"/>
+    <div id="box-login-senha2" style="display:none">
+      <div class="cad-label">Repita a senha</div>
+      <input class="inp" id="inp-senha2" type="password" autocomplete="new-password" placeholder="A mesma senha de cima"/>
+    </div>
+    <button class="btn btn-gold" id="btn-login" onclick="enviarLogin()">Entrar</button>
+    <button class="btn btn-ghost" id="btn-esqueci" onclick="esqueciSenha()">Esqueci minha senha</button>
+  </div>
+  <div class="login-troca" id="login-troca"></div>
 </div>
 
 <!-- ════════════════════════════════════════════════════════
@@ -5273,16 +5435,6 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
     <!-- Solo -->
     <button class="btn btn-gold" id="btn-solo-entrar" style="display:none" onclick="entrarSolo()">Começar →</button>
 
-    <!-- Solo: código gerado após criar conta -->
-    <div id="box-codigo-solo-exibido" style="display:none">
-      <div class="codigo-box" style="border-color:var(--green)">
-        <div style="font-size:11px;color:var(--text3);margin-bottom:4px">⚠️ Salve seu código de acesso!</div>
-        <div class="codigo-val" id="codigo-solo-gerado"></div>
-        <div class="codigo-hint">Você vai precisar dele se sair da conta</div>
-      </div>
-      <button class="btn btn-ghost" onclick="compartilharCodigoTexto(document.getElementById('codigo-solo-gerado').textContent)">📤 Salvar / Compartilhar código</button>
-      <button class="btn btn-green" onclick="irParaApp()">Entrar no app ✓</button>
-    </div>
 
     <!-- Grupo: criar -->
     <div id="box-criar-grupo" style="display:none">
@@ -6178,9 +6330,10 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
     </div>
 
     <div style="background:var(--surface2);border-radius:12px;padding:14px 16px;margin:16px 0 8px;border:1px solid var(--border)">
-      <div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;font-weight:600">Meu código de acesso</div>
+      <div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;font-weight:600">Código da conta</div>
       <div style="font-size:28px;font-weight:800;letter-spacing:4px;color:var(--gold);font-family:'Inter',sans-serif" id="config-codigo"></div>
-      <div style="font-size:11px;color:var(--text3);margin-top:4px">Guarde este código — é sua senha de acesso</div>
+      <div style="font-size:11px;color:var(--text3);margin-top:4px">Para chamar outra pessoa para a conta de vocês</div>
+      <div style="font-size:12px;color:var(--text2);margin-top:10px">Entrou como: <b id="config-email"></b></div>
     </div>
 
     <button class="btn-fechar" style="color:var(--text);background:var(--surface2);border:1px solid var(--border);margin-top:4px" onclick="copiarCodigoConfig()">📋 Copiar código</button>

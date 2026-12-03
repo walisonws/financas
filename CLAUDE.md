@@ -12,9 +12,19 @@ Repositório: walisonws/financas. Fazer push na `main` publica no GitHub Pages (
 - `.github/workflows/acordar-banco-studio.yml` — **não é do Grana Pro**: só hospeda o despertador do
   banco do site Studio Lady's (projeto separado, anotações em `Documents\StudioLadys`). Não mexer ao trabalhar no app.
 
+## Login e segurança (desde dez/2026)
+- Cada pessoa entra com **e-mail e senha** (Firebase Auth). `usuarios/{uid}` = `{grupo, perfil, nome, modo, email}`.
+- `grupos/{codigo}/acesso/{uid}` = perfil. Só quem está aqui lê/grava a conta (as regras exigem).
+- Contas antigas (só código no aparelho) caem na tela "Proteja sua conta" e são ligadas sozinhas.
+- **Regras do banco**: o texto fica em `admin.html` (`REGRAS`, com `ADMIN_UID`). O dono copia pelo painel e cola no
+  Firebase. Plano/validade só o dono muda; conta nova só nasce `trial` de até 8 dias. Se mudar onde o app grava,
+  conferir se as regras deixam.
+- Painel (`admin.html`): login do dono, clientes, **duplicadas** (mesmo nome de pessoa) e **paradas** (sem uso e sem pagar).
+  Último uso = `info.ultimoAcesso` (o app grava 1x por dia) ou o lançamento mais novo.
+
 ## Banco (Firebase Realtime Database 10.12.0)
 Tudo fica em `grupos/{codigo}/`:
-- `info` — `modo`, `plano` (texto da assinatura: **nunca gravar objeto aqui**, já apagou o Pro uma vez), `validoAte`, `fixosGenMes`.
+- `info` — `modo`, `plano` (texto da assinatura: **nunca gravar objeto aqui**, já apagou o Pro uma vez), `validoAte`, `fixosGenMes`, `ultimoAcesso`.
 - `membros/{pid}` — `{nome, cor}`.
 - `ganhos`, `gastos` — `{pid, desc/nome, valor, cat, mes, ts}`. `mes` é texto tipo "Dezembro 2026".
 - `fixos` — contas do mês `{pid, nome, valor, dia, pago, mes, cat, parc?}` (parc = compra parcelada).
@@ -49,5 +59,6 @@ Lembrete do DAS do MEI, melhor dia de compra no cartão, ordem para quitar dívi
 
 ## Como testar
 Testar com Firebase falso (localStorage `fake_db`) servindo uma cópia do `index.html` localmente,
-nunca no banco real. Depois do push, conferir se o site já tem a mudança antes de avisar.
+nunca no banco real. O falso precisa imitar também o login (`fake_auth_users`, `fake_auth_cur`) e as regras
+(`fake_admin_uid` diz quem é o dono). Depois do push, conferir se o site já tem a mudança antes de avisar.
 Commits em português, curtos.
