@@ -15,7 +15,10 @@ Repositório: walisonws/financas. Fazer push na `main` publica no GitHub Pages (
 ## Login e segurança (desde dez/2026)
 - Cada pessoa entra com **e-mail e senha** (Firebase Auth). `usuarios/{uid}` = `{grupo, perfil, nome, modo, email}`.
 - `grupos/{codigo}/acesso/{uid}` = perfil. Só quem está aqui lê/grava a conta (as regras exigem).
-- Contas antigas (só código no aparelho) caem na tela "Proteja sua conta" e são ligadas sozinhas.
+- **Quem já usava não cria e-mail** (decisão do dono): com o código salvo no aparelho, o app faz login
+  automático (Firebase "Anônimo") e liga o aparelho à conta. Quem trocou de celular usa "Entrar com meu código".
+- **Conta nova só com e-mail e senha** (as regras barram `auth.provider === 'anonymous'` criando `info`).
+- Provedores ligados no Firebase: E-mail/senha e Anônimo. O projeto fica na 2ª conta Google do navegador (`/u/1/`).
 - **Regras do banco**: o texto fica em `admin.html` (`REGRAS`, com `ADMIN_UID`). O dono copia pelo painel e cola no
   Firebase. Plano/validade só o dono muda; conta nova só nasce `trial` de até 8 dias. Se mudar onde o app grava,
   conferir se as regras deixam.
