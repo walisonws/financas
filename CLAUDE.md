@@ -59,6 +59,8 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
 
 ## Ideias ainda não feitas (sugeridas, não pedidas)
 Lembrete do DAS do MEI, melhor dia de compra no cartão, ordem para quitar dívidas, resumo semanal.
+Limite de pessoas por conta (próximo passo combinado). E-mail de boas-vindas com visual próprio: o Firebase
+**não deixa editar o texto** dos e-mails (só idioma, já em português) — precisaria de EmailJS ou SMTP próprio.
 
 ## Como testar
 Testar com Firebase falso (localStorage `fake_db`) servindo uma cópia do `index.html` localmente,
