@@ -18,7 +18,7 @@
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import { getDatabase, ref, set, onValue, push, remove, get, update, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
-import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, signInAnonymously } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyCfB9cUJ5uQSrYsrglJ4yC-QtorFKCj4UI",
@@ -535,8 +535,26 @@ async function init(){
     showScreen('tela-boas-vindas');
     return;
   }
-  abrirLogin(local ? 'migrar' : 'entrar');
+  if(local){
+    // Quem já usava o app (código salvo no aparelho) continua entrando direto, sem e-mail:
+    // o app faz um login automático e liga esse aparelho à conta.
+    try{
+      const cred = await signInAnonymously(auth);
+      if(await entrarComUsuario(cred.user, local)) return;
+    }catch(e){ console.warn('login automático', e); }
+    showToast('Sem internet. Abra de novo quando conectar.','error');
+  }
+  abrirLogin('entrar');
 }
+
+// Login automático (sem e-mail) para quem entra com um código que já existe.
+async function garantirLogin(){
+  if(auth.currentUser) return true;
+  try{ await signInAnonymously(auth); return true; }
+  catch(e){ console.warn(e); showToast('Sem internet. Confira a conexão.','error'); return false; }
+}
+// Conta NOVA só com e-mail e senha.
+function temLoginEmail(){ return !!auth.currentUser && !auth.currentUser.isAnonymous; }
 
 // Depois do login: acha a conta da pessoa (no banco ou a antiga do aparelho) e abre o app.
 async function entrarComUsuario(user, local){
@@ -590,9 +608,8 @@ window.abrirLogin = function(modo){
     t.textContent = 'Entrar';
     sub.textContent = 'Entre com seu e-mail e senha.';
     btn.textContent = 'Entrar';
-    troca.innerHTML = lerLocal()
-      ? 'Ainda não criou sua senha? <a onclick="abrirLogin(\'migrar\')">Criar agora</a>'
-      : 'Primeira vez aqui? <a onclick="abrirLogin(\'criar\')">Criar conta</a>';
+    troca.innerHTML = 'Primeira vez aqui? <a onclick="abrirLogin(\'criar\')">Criar conta</a>'
+      + '<br><br>Já usava o app só com o código? <a onclick="selecionarModo(\'codigo\')">Entrar com meu código</a>';
   }
   showScreen('tela-login');
 }
@@ -640,14 +657,20 @@ window.esqueciSenha = async function(){
 }
 
 window.selecionarModo = function(modo){
-  modoApp = modo;
+  // 'codigo' = quem já usava o app só com o código (individual ou casal)
+  const codigo = modo === 'codigo';
+  modoApp = codigo ? 'grupo' : modo;
   showScreen('tela-cadastro');
-  document.getElementById('subtitulo-cadastro').textContent = modo==='solo'
-    ? 'Crie sua conta pessoal' : 'Crie ou entre em um grupo';
+  document.getElementById('titulo-cadastro').textContent = codigo ? 'Voltar para minha conta' : 'Criar conta';
+  document.getElementById('subtitulo-cadastro').textContent = codigo
+    ? 'Digite seu nome e o código que você usava'
+    : modo==='solo' ? 'Crie sua conta pessoal' : 'Crie ou entre em um grupo';
   document.getElementById('box-codigo-grupo').style.display      = modo==='solo' ? 'none' : 'block';
-  document.getElementById('box-criar-grupo').style.display       = modo==='solo' ? 'none' : 'block';
+  document.getElementById('box-criar-grupo').style.display       = modo==='grupo' ? 'block' : 'none';
   document.getElementById('btn-solo-entrar').style.display       = modo==='solo' ? 'block' : 'none';
   document.getElementById('box-recuperar-solo').style.display    = modo==='solo' ? 'block' : 'none';
+  document.getElementById('lbl-codigo-grupo').textContent = codigo ? 'Seu código' : 'Já tem um código?';
+  document.getElementById('btn-entrar-grupo').textContent = codigo ? 'Entrar na minha conta' : 'Entrar no grupo';
 }
 
 // Cria uma conta nova (solo ou grupo) com 7 dias de Pro grátis.
@@ -661,7 +684,7 @@ async function criarConta(code, modo, nome){
 window.entrarSolo = async function(){
   const nome = document.getElementById('inp-nome').value.trim();
   if(!nome){ showToast('Digite seu nome!','error'); return; }
-  if(!auth.currentUser){ abrirLogin('criar'); return; }
+  if(!temLoginEmail()){ abrirLogin('criar'); return; }
   try{ await criarConta('solo_' + gerarCodigo(), 'solo', nome); }
   catch(e){ console.warn(e); showToast('Não deu pra criar a conta. Confira a internet.','error'); return; }
   irParaApp();
@@ -672,7 +695,7 @@ window.recuperarSolo = async function(){
   // Códigos individuais começam com "solo_" minúsculo (o resto é maiúsculo)
   const codigo = document.getElementById('inp-codigo-solo').value.trim().toUpperCase().replace(/^SOLO_/, 'solo_');
   if(!codigo){ showToast('Digite seu código!','error'); return; }
-  if(!auth.currentUser){ abrirLogin('entrar'); return; }
+  if(!(await garantirLogin())) return;
   const uid = auth.currentUser.uid;
   try{ await set(ref(db,`grupos/${codigo}/acesso/${uid}`), 'p1'); }
   catch(e){ showToast('Código não encontrado!','error'); return; }
@@ -691,7 +714,7 @@ window.recuperarSolo = async function(){
 window.criarGrupo = async function(){
   const nome = document.getElementById('inp-nome').value.trim();
   if(!nome){ showToast('Digite seu nome!','error'); return; }
-  if(!auth.currentUser){ abrirLogin('criar'); return; }
+  if(!temLoginEmail()){ abrirLogin('criar'); return; }
   const code = gerarCodigo();
   try{ await criarConta(code, 'grupo', nome); }
   catch(e){ console.warn(e); showToast('Não deu pra criar o grupo. Confira a internet.','error'); return; }
@@ -703,8 +726,13 @@ window.criarGrupo = async function(){
 window.entrarGrupo = async function(){
   const nome   = document.getElementById('inp-nome').value.trim();
   const codigo = document.getElementById('inp-codigo').value.trim().toUpperCase();
+  // Código de conta individual ("solo_...") vai pelo caminho da conta individual
+  if(/^SOLO_/.test(codigo)){
+    document.getElementById('inp-codigo-solo').value = codigo;
+    return recuperarSolo();
+  }
   if(!nome||!codigo){ showToast('Preencha nome e código!','error'); return; }
-  if(!auth.currentUser){ abrirLogin('entrar'); return; }
+  if(!(await garantirLogin())) return;
   const uid = auth.currentUser.uid;
   // Primeiro pede acesso (o banco só deixa se o código existir); depois lê os membros.
   try{ await set(ref(db,`grupos/${codigo}/acesso/${uid}`), '?'); }
@@ -4084,7 +4112,10 @@ window.compartilharCodigo = function(){
 }
 
 window.desconectar = function(){
-  if(!confirm('Sair da conta? Para entrar de novo, use seu e-mail e senha.')) return;
+  const msg = auth.currentUser?.isAnonymous
+    ? 'Sair da conta? Para entrar de novo você vai precisar do código: ' + (grupoCode||'')
+    : 'Sair da conta? Para entrar de novo, use seu e-mail e senha.';
+  if(!confirm(msg)) return;
   sairDoLogin();
 }
 window.sairDoLogin = async function(){
@@ -4096,7 +4127,7 @@ window.sairDoLogin = async function(){
 window.abrirConfiguracoes = function(){
   const code = localStorage.getItem('grana_code') || '';
   document.getElementById('config-codigo').textContent = code;
-  document.getElementById('config-email').textContent = auth.currentUser?.email || '—';
+  document.getElementById('config-email').textContent = auth.currentUser?.email || 'pelo código (sem e-mail)';
   document.getElementById('modal-config').classList.add('show');
   _syncTemaUI();
 }
@@ -5393,6 +5424,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
       <div class="modo-desc">Juntos no controle</div>
     </div>
   </div>
+  <button class="btn btn-ghost" style="max-width:360px;width:100%;margin-top:14px" onclick="selecionarModo('codigo')">🔑 Já usava o app? Entrar com meu código</button>
   <div class="login-troca">Entrou com o e-mail errado? <a onclick="sairDoLogin()">Sair</a></div>
 </div>
 
@@ -5425,7 +5457,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
      TELA CADASTRO
 ════════════════════════════════════════════════════════ -->
 <div class="screen" id="tela-cadastro">
-  <div class="cad-titulo">Criar conta</div>
+  <div class="cad-titulo" id="titulo-cadastro">Criar conta</div>
   <div class="cad-sub" id="subtitulo-cadastro">Configure sua conta</div>
 
   <div class="cad-card">
@@ -5461,10 +5493,10 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 
   <!-- Grupo: entrar com código -->
   <div class="cad-card" id="box-codigo-grupo" style="display:none">
-    <div class="cad-label">Já tem um código?</div>
-    <input class="inp" id="inp-codigo" placeholder="Código do grupo (ex: AB12CD)"
+    <div class="cad-label" id="lbl-codigo-grupo">Já tem um código?</div>
+    <input class="inp" id="inp-codigo" placeholder="Código (ex: AB12CD)"
            style="letter-spacing:4px;text-transform:uppercase;"/>
-    <button class="btn btn-green" onclick="entrarGrupo()">Entrar no grupo</button>
+    <button class="btn btn-green" id="btn-entrar-grupo" onclick="entrarGrupo()">Entrar no grupo</button>
   </div>
 
   <button class="btn btn-ghost" style="max-width:360px;width:100%" onclick="showScreen('tela-boas-vindas')">← Voltar</button>

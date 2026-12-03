@@ -250,7 +250,8 @@ const VITALICIO_ATE = () => Date.now() + 99*365*DIA;
 // Regras do banco. ADMIN_UID é trocado pelo código do dono na hora de copiar.
 // - Cada pessoa só lê/grava a conta em que tem acesso (grupos/{codigo}/acesso/{uid}).
 // - Plano e validade só o dono muda (o app não consegue se dar Pro sozinho).
-// - Conta nova só nasce como "trial" de até 8 dias.
+// - Conta nova só nasce como "trial" de até 8 dias, e só com login de e-mail (não pelo login automático).
+// - Quem já usava o app entra pelo login automático (anônimo) ligado ao código que tinha no aparelho.
 const REGRAS = `{
   "rules": {
     ".read": false,
@@ -275,7 +276,7 @@ const REGRAS = `{
           }
         },
         "info": {
-          ".write": "auth != null && !data.exists() && newData.child('plano').val() === 'trial' && newData.child('validoAte').isNumber() && newData.child('validoAte').val() <= now + 691200000",
+          ".write": "auth != null && auth.provider !== 'anonymous' && !data.exists() && newData.child('plano').val() === 'trial' && newData.child('validoAte').isNumber() && newData.child('validoAte').val() <= now + 691200000",
           "$campo": {
             ".write": "auth != null && $campo !== 'plano' && $campo !== 'validoAte' && root.child('grupos').child($code).child('acesso').child(auth.uid).exists()"
           }
@@ -662,7 +663,7 @@ function desenharModal(){
     <div class="secao">Logins com acesso</div>
     ${Object.keys(acesso).length ? Object.entries(acesso).map(([uid,pid])=>{
       const u = _usuarios[uid];
-      const email = u?.email || 'sem e-mail';
+      const email = u?.email || '📱 aparelho que entrou pelo código';
       return `<div class="pessoa"><span>✉️ ${esc(email)} <small style="color:var(--text3)">(${esc(pid)})</small></span><button class="ac verm" onclick="tirarAcesso('${esc(cod)}','${esc(uid)}','${esc(email)}')">Tirar</button></div>`;
     }).join('') : '<div class="pessoa"><span style="color:var(--text3)">Ainda ninguém entrou com senha nesta conta</span></div>'}
 
