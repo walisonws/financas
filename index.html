@@ -8,7 +8,25 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="apple-mobile-web-app-title" content="Grana Pro"/>
 <link rel="manifest" href="manifest.json"/>
+<link rel="icon" type="image/svg+xml" href="icon.svg"/>
 <link rel="apple-touch-icon" href="icon.svg"/>
+<!-- Preview do link (WhatsApp, Instagram, Facebook, X) -->
+<meta name="description" content="Grana Pro: controle financeiro pra quem ganha por dia. Meta do dia, contas fixas, parcelas e cofrinho — sozinho ou em casal."/>
+<meta property="og:type" content="website"/>
+<meta property="og:locale" content="pt_BR"/>
+<meta property="og:site_name" content="Grana Pro"/>
+<meta property="og:title" content="Grana Pro - Controle financeiro pra quem ganha por dia"/>
+<meta property="og:description" content="Saiba quanto pode gastar hoje, quando fica livre das parcelas e quanto sobra no mês. Sozinho ou em casal. Teste grátis."/>
+<meta property="og:url" content="https://walisonws.github.io/financas/"/>
+<meta property="og:image" content="https://walisonws.github.io/financas/og-image.png"/>
+<meta property="og:image:type" content="image/png"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta property="og:image:alt" content="Grana Pro - coroa dourada sobre fundo roxo"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="Grana Pro - Controle financeiro pra quem ganha por dia"/>
+<meta name="twitter:description" content="Saiba quanto pode gastar hoje, quando fica livre das parcelas e quanto sobra no mês. Sozinho ou em casal. Teste grátis."/>
+<meta name="twitter:image" content="https://walisonws.github.io/financas/og-image.png"/>
 <script>try{var _t=localStorage.getItem('granapro_tema');if(_t!=='escuro')document.documentElement.setAttribute('data-theme','light');var _m=document.querySelector('meta[name=theme-color]');if(_m)_m.setAttribute('content',_t==='escuro'?'#1e1438':'#4f46e5');}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
@@ -65,7 +83,7 @@ const TRIAL_DIAS = 7;                    // ← Pro grátis ao criar conta
 const PRECO_MENSAL = 'R$ 9,90';
 const WHATSAPP_NUMERO = '5585991053816'; // (85) 99105-3816 com DDI
 const WHATSAPP_MSG = (codigo, nome) =>
-  `Olá! Quero assinar o Grana Pro Pro%0A%0ANome: ${nome||'-'}%0AC%C3%B3digo: ${codigo||'-'}`;
+  `Olá! Quero assinar o Grana Pro%0A%0ANome: ${nome||'-'}%0AC%C3%B3digo: ${codigo||'-'}`;
 
 function isPro(){
   if(!_info) return false;
@@ -1243,7 +1261,8 @@ function renderMeu(){
     }
   }
 
-  // LINHA EM CAIXA (sempre visível)
+  // LINHA EM CAIXA: o caixa é o dinheiro do começo do mês (saldo = caixa + entradas − saídas).
+  // Em R$ 0,00 parecia bug, então só aparece quando tem valor (ex.: sobra do mês passado).
   const caixaLinhaEl = document.getElementById('caixa-linha');
   const caixaValEl   = document.getElementById('caixa-valor');
   const caixaIcEl    = document.getElementById('caixa-edit-ic');
@@ -1257,7 +1276,7 @@ function renderMeu(){
       caixaLinhaEl.style.cursor = 'pointer';
       if(caixaIcEl) caixaIcEl.style.display = 'inline';
     }
-    caixaLinhaEl.style.display = 'inline-flex';
+    caixaLinhaEl.style.display = Math.abs(caixaMes) >= 0.005 ? 'inline-flex' : 'none';
   }
 
   // MINI CARDS
@@ -5136,6 +5155,18 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
   z-index:200;display:none;align-items:flex-end;justify-content:center;
 }
 .modal-overlay.show{display:flex;animation:fadeIn 0.2s;}
+#instalar-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));
+  width:calc(100% - 24px);max-width:456px;z-index:150;align-items:center;gap:10px;padding:10px 10px 10px 12px;
+  background:var(--surface);border:1px solid var(--gold-border);border-radius:16px;box-shadow:0 12px 30px -10px rgba(0,0,0,.45)}
+#instalar-banner .inst-ic{width:38px;height:38px;border-radius:11px;background:var(--pri-grad);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+#instalar-banner .inst-txt{flex:1;min-width:0;line-height:1.25}
+#instalar-banner .inst-txt b{display:block;font-size:13px;color:var(--text)}
+#instalar-banner .inst-txt span{font-size:11px;color:var(--text2)}
+#instalar-banner .inst-btn{background:var(--pri-grad);color:#fff;border:none;border-radius:10px;padding:9px 12px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+#instalar-banner .inst-x{background:none;border:none;color:var(--text3);font-size:14px;cursor:pointer;padding:6px}
+.inst-passos{font-size:14px;line-height:1.6;color:var(--text2);padding-left:20px;margin:12px 0}
+.inst-passos li{margin-bottom:8px}
+.inst-passos b{color:var(--text)}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 .modal-card{
   width:100%;max-width:480px;background:var(--surface);
@@ -5738,7 +5769,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
         <div class="mensagem-status" id="msg-status">Comece lançando uma entrada</div>
         <div id="saldo-comparacao" style="display:none;margin-top:8px;font-size:12px;font-weight:600;opacity:0.85"></div>
         <div id="previsao-mes" class="previsao-mes" style="display:none"></div>
-        <div id="caixa-linha" onclick="abrirEditarCaixa()">
+        <div id="caixa-linha" onclick="abrirEditarCaixa()" style="display:none">
           💰 Em caixa: <strong id="caixa-valor">R$ 0,00</strong><span id="caixa-edit-ic" style="opacity:0.7">✏️</span>
         </div>
         <!-- ENTROU / SAIU (dentro do cartão, como no protótipo) -->
@@ -5929,8 +5960,6 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 
         <button class="btn-fechar" id="rs-btn-fechar" onclick="fecharMes()">💾 Arquivar mês no histórico</button>
         <button class="btn-fechar" style="background:var(--surface2);color:var(--text2);margin-top:6px" onclick="compartilharResumo()">📤 Compartilhar resumo</button>
-        <button class="btn-fechar" style="background:var(--surface2);color:var(--text2);margin-top:6px" onclick="exportarPlanilha()">📥 Baixar planilha do mês</button>
-        <button class="btn-sair"   onclick="desconectar()">Sair da conta</button>
       </div>
 
       <!-- Grupo -->
@@ -5972,9 +6001,10 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
         <div id="rg-dias-semana"></div>
 
         <button class="btn-fechar" onclick="fecharMes()">💾 Arquivar mês no histórico</button>
-        <button class="btn-fechar" style="background:var(--surface2);color:var(--text2);margin-top:6px" onclick="exportarPlanilha()">📥 Baixar planilha do mês</button>
-        <button class="btn-sair"   onclick="desconectar()">Sair da conta</button>
       </div>
+
+      <!-- Um botão só, para os dois modos (antes havia um em cada). "Sair da conta" fica nas Configurações. -->
+      <button class="btn-fechar" style="background:var(--surface2);color:var(--text2);margin-top:6px" onclick="exportarPlanilha()">📥 Baixar planilha do mês</button>
 
     </div>
 
@@ -6558,8 +6588,71 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
   </div>
 </div>
 
+<!-- ════════════════════════════════════════════════════════
+     INSTALAR APP (Android/Chrome: botão; iPhone: instruções)
+════════════════════════════════════════════════════════ -->
+<div id="instalar-banner" style="display:none">
+  <div class="inst-ic">👑</div>
+  <div class="inst-txt">
+    <b>Instale o Grana Pro</b>
+    <span id="inst-sub">Abre mais rápido, direto da tela do celular</span>
+  </div>
+  <button class="inst-btn" id="inst-btn" onclick="instalarApp()">Instalar app</button>
+  <button class="inst-x" onclick="fecharInstalar()" aria-label="Fechar">✕</button>
+</div>
+<div class="modal-overlay" id="modal-ios" onclick="if(event.target===this)this.classList.remove('show')">
+  <div class="modal-card">
+    <div class="modal-handle"></div>
+    <div class="modal-titulo" style="color:var(--gold)">📲 Instalar no iPhone</div>
+    <ol class="inst-passos">
+      <li>No Safari, toque em <b>Compartilhar</b> <span class="inst-share">⬆️</span> (na barra de baixo)</li>
+      <li>Role e toque em <b>Adicionar à Tela de Início</b> ➕</li>
+      <li>Toque em <b>Adicionar</b>. Pronto, o Grana Pro fica na sua tela como um app!</li>
+    </ol>
+    <div style="font-size:12px;color:var(--text3);margin:4px 0 12px">Só funciona pelo <b>Safari</b>. Se abriu o link pelo WhatsApp ou Instagram, toque em "Abrir no Safari" primeiro.</div>
+    <button class="btn-fechar" style="color:var(--text);background:var(--surface2);border:1px solid var(--border)" onclick="document.getElementById('modal-ios').classList.remove('show')">Entendi</button>
+  </div>
+</div>
+
 </body>
 <script>
+// Instalar app: no Chrome/Android usa o beforeinstallprompt; no iPhone mostra o passo a passo.
+(function(){
+  var evtInstalar = null;
+  var ehIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+  function jaInstalado(){
+    return window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  }
+  function fechadoRecente(){
+    try{ var t = +localStorage.getItem('grana_instalar_fechado') || 0; return Date.now() - t < 7*86400000; }catch(e){ return false; }
+  }
+  function mostrar(){
+    if(jaInstalado() || fechadoRecente()) return;
+    var b = document.getElementById('instalar-banner');
+    if(!b) return;
+    if(ehIOS) document.getElementById('inst-btn').textContent = 'Como instalar';
+    b.style.display = 'flex';
+  }
+  window.fecharInstalar = function(){
+    document.getElementById('instalar-banner').style.display = 'none';
+    try{ localStorage.setItem('grana_instalar_fechado', Date.now()); }catch(e){}
+  };
+  window.instalarApp = function(){
+    if(evtInstalar){
+      evtInstalar.prompt();
+      evtInstalar.userChoice.then(function(r){
+        if(r && r.outcome === 'accepted') document.getElementById('instalar-banner').style.display = 'none';
+        evtInstalar = null;
+      });
+    } else if(ehIOS){
+      document.getElementById('modal-ios').classList.add('show');
+    }
+  };
+  window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); evtInstalar = e; mostrar(); });
+  window.addEventListener('appinstalled', function(){ document.getElementById('instalar-banner').style.display = 'none'; });
+  if(ehIOS) window.addEventListener('load', function(){ setTimeout(mostrar, 1500); });
+})();
+
 if('serviceWorker' in navigator){
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/financas/sw.js');
