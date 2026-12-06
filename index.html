@@ -906,6 +906,10 @@ function escutarDados(){
     _cofrinho = snap.val() || null;
     renderTudo();
   });
+  onValue(ref(db,`grupos/${grupoCode}/reservas`), snap=>{
+    _reservas = snap.val() || {};
+    renderTudo();
+  });
   onValue(ref(db,`grupos/${grupoCode}/planoDia`), snap=>{
     _plano = snap.val() || {};
     renderTudo();
@@ -1084,7 +1088,7 @@ function renderTudo(){
   const sec = document.querySelector('.section.active');
   if(!sec) return;
   const id = sec.id.replace('sec-','');
-  if(id==='meu'){   renderMeu(); renderCofrinho(); }
+  if(id==='meu'){   renderMeu(); renderReservas(); renderCofrinho(); }
   if(id==='resumo') renderResumo();
   if(id==='fixos')  renderFixos();
   if(id==='historico'){
@@ -2287,17 +2291,114 @@ window.fecharDia = function(){
   _modoDia = true;
 };
 
-// Depois de lançar uma entrada de hoje: "Separar R$ X (10%) pro cofrinho?"
+// ── RESERVAS (reserva de emergência e dinheiro em espécie) ─────────────────
+// grupos/{code}/reservas/{tipo}/porPessoa/{pid} = valor guardado. Histórico em reservasMovs.
+// Cada pessoa mexe só na própria parte; "Todos" mostra a soma.
+const RESERVAS = {
+  emergencia: { emoji:'🛟', nome:'Reserva de emergência', curto:'Reserva' },
+  especie:    { emoji:'💵', nome:'Dinheiro em espécie',  curto:'Em espécie' },
+};
+let _reservas = {};
+function reservaDe(tipo, pid){
+  const pp = ((_reservas||{})[tipo]||{}).porPessoa || {};
+  if(pid) return Number(pp[pid])||0;
+  return Object.values(pp).reduce((a,v)=>a+(Number(v)||0),0);
+}
+// Guarda (+) ou tira (−) da reserva de uma pessoa. Devolve mensagem de erro ou null.
+async function moverReserva(tipo, pid, delta){
+  let erro = null;
+  const r2 = n => Math.round(n*100)/100;
+  const res = await runTransaction(ref(db,`grupos/${grupoCode}/reservas/${tipo}/porPessoa/${pid}`), cur=>{
+    const atual = Number(cur)||0;
+    if(delta < 0 && -delta > atual + 0.004){ erro = `Só tem ${fmt(atual)} em ${RESERVAS[tipo].nome.toLowerCase()}`; return; }
+    return r2(Math.max(0, atual + delta));
+  });
+  if(!res.committed) return erro || 'Não deu pra salvar, tente de novo';
+  push(ref(db,`grupos/${grupoCode}/reservasMovs`), { pid, tipo, valor:delta, ts:Date.now() }).catch(()=>{});
+  return null;
+}
+
+function renderReservas(){
+  const cont = document.getElementById('card-reservas');
+  if(!cont) return;
+  const isTodos = modoApp !== 'solo' && (!membroAtivo || membroAtivo === 'todos');
+  const pid = isTodos ? null : (modoApp==='solo' ? meuPerfil : membroAtivo);
+  const podeMexer = isTodos || pid === meuPerfil;
+  cont.innerHTML = `
+    <div class="res-h"><span>Minhas reservas</span>${isTodos?'<small>de vocês dois</small>':''}</div>
+    <div class="res-grid">${Object.entries(RESERVAS).map(([tipo,r])=>`
+      <div class="res-tile" ${podeMexer?`onclick="abrirReserva('${tipo}')"`:''}>
+        <div class="res-ic">${r.emoji}</div>
+        <div class="res-n">${r.nome}</div>
+        <div class="res-v">${fmt(reservaDe(tipo, pid))}</div>
+      </div>`).join('')}
+    </div>`;
+}
+
+// Modal guardar/tirar de uma reserva (sempre a parte de quem está usando o app)
+let _resTipo = 'emergencia', _resModo = 'guardar';
+window.abrirReserva = function(tipo){
+  _resTipo = RESERVAS[tipo] ? tipo : 'emergencia';
+  _resModo = 'guardar';
+  document.getElementById('res-valor').value = '';
+  syncModalReserva();
+  document.getElementById('modal-reserva').classList.add('show');
+  setTimeout(()=>document.getElementById('res-valor').focus(), 250);
+};
+window.fecharReserva = function(){ _fecharOverlay('modal-reserva'); };
+window.setResModo = function(m){ _resModo = m; syncModalReserva(); };
+window.setResTipo = function(t){ _resTipo = t; syncModalReserva(); };
+function syncModalReserva(){
+  const r = RESERVAS[_resTipo];
+  document.getElementById('res-titulo').textContent = `${r.emoji} ${r.nome}`;
+  document.getElementById('res-saldo').textContent = `Você tem ${fmt(reservaDe(_resTipo, meuPerfil))} guardado aqui`;
+  document.querySelectorAll('#res-modos .cofre-quem-op').forEach(b=>b.classList.toggle('ativo', b.dataset.v===_resModo));
+  document.querySelectorAll('#res-tipos .cofre-quem-op').forEach(b=>b.classList.toggle('ativo', b.dataset.v===_resTipo));
+  document.getElementById('res-btn').textContent = _resModo==='guardar' ? 'Guardar' : 'Tirar';
+}
+let _resSalvando = false;
+window.salvarReserva = async function(){
+  if(_resSalvando) return;
+  const val = Math.round(parseBR(document.getElementById('res-valor').value)*100)/100;
+  if(!(val > 0)){ showToast('Digite o valor','error'); return; }
+  _resSalvando = true;
+  try{
+    const erro = await moverReserva(_resTipo, meuPerfil, _resModo==='guardar' ? val : -val);
+    if(erro){ showToast(erro,'error'); return; }
+    fecharReserva(); haptic(40);
+    showToast(_resModo==='guardar' ? `Guardado ${fmt(val)} ${RESERVAS[_resTipo].emoji}` : `Tirou ${fmt(val)} de ${RESERVAS[_resTipo].nome.toLowerCase()}`);
+  }catch(e){ console.error(e); showToast('Erro ao salvar','error'); }
+  finally{ _resSalvando = false; }
+};
+
+// Depois de lançar uma entrada de hoje: "Separar R$ X (10%)?" e a pessoa escolhe para onde vai:
+// reserva de emergência, dinheiro em espécie ou o cofrinho (se tiver um).
 let _guardarSug = 0;
+let _guardarDestino = 'emergencia';
+function destinosGuardar(){
+  const d = Object.entries(RESERVAS).map(([k,r])=>({ k, emoji:r.emoji, nome:r.nome }));
+  if(_cofrinho && _cofrinho.alvo) d.push({ k:'cofrinho', emoji:_cofrinho.emoji||'🐷', nome:_cofrinho.nome||'Cofrinho' });
+  return d;
+}
+function syncGuardarDestino(){
+  const d = destinosGuardar().find(x=>x.k===_guardarDestino) || destinosGuardar()[0];
+  _guardarDestino = d.k;
+  document.getElementById('guardar-sug-ic').textContent = d.emoji;
+  document.querySelectorAll('#guardar-destinos .cofre-quem-op').forEach(b=>b.classList.toggle('ativo', b.dataset.v===_guardarDestino));
+}
+window.setGuardarDestino = function(k){ _guardarDestino = k; syncGuardarDestino(); };
 function sugerirGuardar(val){
-  if(!(_cofrinho && _cofrinho.alvo)) return;
   const pct = planoDe(meuPerfil).guardarPct;
   if(!(pct > 0)) return;
   const v = Math.round(val * pct) / 100;
   if(v < 1) return;
   _guardarSug = v;
-  document.getElementById('guardar-sug-t').textContent = `Separar ${fmt(v)} pro cofrinho?`;
-  document.getElementById('guardar-sug-s').textContent = `${pct}% do que entrou · ${_cofrinho.emoji||'🐷'} ${_cofrinho.nome||'Cofrinho'}`;
+  try{ _guardarDestino = localStorage.getItem('grana_destino_guardar') || 'emergencia'; }catch(e){}
+  document.getElementById('guardar-sug-t').textContent = `Separar ${fmt(v)}?`;
+  document.getElementById('guardar-sug-s').textContent = `${pct}% do que entrou hoje. Para onde vai?`;
+  document.getElementById('guardar-destinos').innerHTML = destinosGuardar().map(d=>
+    `<button class="cofre-quem-op" data-v="${d.k}" onclick="setGuardarDestino('${d.k}')">${d.emoji} ${esc(d.nome)}</button>`).join('');
+  syncGuardarDestino();
   setTimeout(()=>document.getElementById('modal-guardar-sug').classList.add('show'), 350);
 }
 window.fecharGuardarSug = function(){ _fecharOverlay('modal-guardar-sug'); };
@@ -2305,21 +2406,29 @@ let _guardarSugSalvando = false;
 window.confirmarGuardarSug = async function(){
   if(_guardarSugSalvando || !(_guardarSug>0)) return;
   _guardarSugSalvando = true;
-  const val = _guardarSug, pid = meuPerfil;
+  const val = _guardarSug, pid = meuPerfil, destino = _guardarDestino;
+  try{ localStorage.setItem('grana_destino_guardar', destino); }catch(e){}
   try{
-    const res = await runTransaction(ref(db,`grupos/${grupoCode}/cofrinho`), cur=>{
-      if(!cur) return cur;
-      const r2 = n => Math.round(n*100)/100;
-      const pp = cur.porPessoa || {};
-      pp[pid] = r2((Number(pp[pid])||0) + val);
-      cur.guardado = r2((Number(cur.guardado)||0) + val);
-      cur.porPessoa = pp;
-      return cur;
-    });
-    if(!res.committed){ showToast('Não deu pra guardar, tente de novo','error'); return; }
-    await push(ref(db,`grupos/${grupoCode}/cofrinhoMovs`), { pid, valor:val, tipo:'guardar', ts:Date.now(), por:meuPerfil });
-    fecharGuardarSug(); haptic(40);
-    showToast(`Guardado ${fmt(val)} no cofrinho! 🐷`);
+    if(destino === 'cofrinho'){
+      const res = await runTransaction(ref(db,`grupos/${grupoCode}/cofrinho`), cur=>{
+        if(!cur) return cur;
+        const r2 = n => Math.round(n*100)/100;
+        const pp = cur.porPessoa || {};
+        pp[pid] = r2((Number(pp[pid])||0) + val);
+        cur.guardado = r2((Number(cur.guardado)||0) + val);
+        cur.porPessoa = pp;
+        return cur;
+      });
+      if(!res.committed){ showToast('Não deu pra guardar, tente de novo','error'); return; }
+      await push(ref(db,`grupos/${grupoCode}/cofrinhoMovs`), { pid, valor:val, tipo:'guardar', ts:Date.now(), por:meuPerfil });
+      fecharGuardarSug(); haptic(40);
+      showToast(`Guardado ${fmt(val)} no cofrinho! ${_cofrinho?.emoji||'🐷'}`);
+    } else {
+      const erro = await moverReserva(destino, pid, val);
+      if(erro){ showToast(erro,'error'); return; }
+      fecharGuardarSug(); haptic(40);
+      showToast(`Guardado ${fmt(val)} em ${RESERVAS[destino].nome.toLowerCase()} ${RESERVAS[destino].emoji}`);
+    }
   } catch(e){ console.error(e); showToast('Erro ao guardar','error'); }
   finally { _guardarSugSalvando = false; }
 };
@@ -4553,6 +4662,16 @@ html[data-theme="light"]{
 .cofre-acoes{display:flex;gap:8px;margin-top:12px}
 .cofre-btn{flex:1;padding:10px;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;border:1px solid var(--border2);background:var(--surface2);color:var(--text)}
 .cofre-btn.guardar{border-color:var(--gold-border);color:var(--gold);background:var(--gold-bg)}
+.res-h{display:flex;align-items:baseline;justify-content:space-between;font-size:13px;font-weight:800;color:var(--text);margin-bottom:10px}
+.res-h small{font-size:11px;font-weight:500;color:var(--text3)}
+.res-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.res-tile{background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:12px;cursor:pointer}
+.res-ic{font-size:22px;line-height:1}
+.res-n{font-size:11px;font-weight:600;color:var(--text2);margin-top:6px}
+.res-v{font-size:17px;font-weight:800;color:var(--text);margin-top:2px}
+.res-destinos{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.res-destinos .cofre-quem-op{flex:none;width:100%;justify-content:flex-start;padding:12px 14px}
+#res-modos{display:flex}
 .cofre-btn.tirar{color:var(--text2)}
 .cofre-btn:active{transform:scale(0.97);opacity:0.9}
 .cofre-partes{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}
@@ -5819,6 +5938,9 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
         </button>
       </div>
 
+      <!-- RESERVAS: emergência e dinheiro em espécie -->
+      <div id="card-reservas" class="card" style="margin-bottom:12px"></div>
+
       <!-- COFRINHO / META DE ECONOMIA -->
       <div id="card-cofrinho" style="margin-bottom:12px"></div>
 
@@ -6261,12 +6383,35 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 <div class="modal-overlay" id="modal-guardar-sug" onclick="if(event.target===this)fecharGuardarSug()">
   <div class="modal-card">
     <div class="modal-handle"></div>
-    <div style="text-align:center;font-size:42px;line-height:1;margin:4px 0 8px">🐷</div>
-    <div class="modal-titulo" style="color:var(--gold);text-align:center" id="guardar-sug-t">Separar pro cofrinho?</div>
+    <div style="text-align:center;font-size:42px;line-height:1;margin:4px 0 8px" id="guardar-sug-ic">🛟</div>
+    <div class="modal-titulo" style="color:var(--gold);text-align:center" id="guardar-sug-t">Separar?</div>
     <div class="modal-sub" style="text-align:center" id="guardar-sug-s"></div>
+    <div class="cofre-quem res-destinos" id="guardar-destinos"></div>
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="fecharGuardarSug()">Agora não</button>
       <button class="modal-btn" style="background:var(--pri-grad);color:#fff" onclick="confirmarGuardarSug()">Separar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-reserva" onclick="if(event.target===this)fecharReserva()">
+  <div class="modal-card">
+    <div class="modal-handle"></div>
+    <div class="modal-titulo" style="color:var(--gold)" id="res-titulo">🛟 Reserva de emergência</div>
+    <div class="modal-sub" id="res-saldo"></div>
+    <div class="cofre-quem res-destinos" id="res-tipos">
+      <button class="cofre-quem-op" data-v="emergencia" onclick="setResTipo('emergencia')">🛟 Reserva de emergência</button>
+      <button class="cofre-quem-op" data-v="especie" onclick="setResTipo('especie')">💵 Dinheiro em espécie</button>
+    </div>
+    <div class="cofre-quem" id="res-modos" style="margin-top:8px">
+      <button class="cofre-quem-op" data-v="guardar" onclick="setResModo('guardar')">＋ Guardar</button>
+      <button class="cofre-quem-op" data-v="tirar" onclick="setResModo('tirar')">− Tirar</button>
+    </div>
+    <label class="modal-label" style="margin-top:12px">Valor</label>
+    <input class="inp" id="res-valor" inputmode="decimal" placeholder="R$ 0,00"/>
+    <div class="modal-actions">
+      <button class="modal-btn modal-btn-cancel" onclick="fecharReserva()">Cancelar</button>
+      <button class="modal-btn" style="background:var(--pri-grad);color:#fff" id="res-btn" onclick="salvarReserva()">Guardar</button>
     </div>
   </div>
 </div>

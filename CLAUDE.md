@@ -32,6 +32,7 @@ Tudo fica em `grupos/{codigo}/`:
 - `ganhos`, `gastos` — `{pid, desc/nome, valor, cat, mes, ts}`. `mes` é texto tipo "Dezembro 2026".
 - `fixos` — contas do mês `{pid, nome, valor, dia, pago, mes, cat, parc?}` (parc = compra parcelada).
 - `cofrinho` — por pessoa, com histórico.
+- `reservas/{emergencia|especie}/porPessoa/{pid}` — reserva de emergência e dinheiro em espécie; histórico em `reservasMovs`.
 - `planoDia/{pid}` — meta do dia: `{modo:'dia', metaDia, gastoDiaFixo, guardarPct, dias}` ou `{modo:'mes', metaEntrada, gastoDia, guardarPct, dias}`.
 
 ## Funções úteis no código
@@ -52,11 +53,14 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   (contas do trabalho só entram no lucro quando pagas; as não pagas aparecem como "falta pagar").
 - **Livre das dívidas** (aba Contas, `renderCompromisso`): quanto já pagou/falta das parcelas, quando fica livre,
   mês passado x este mês, próximas compras que acabam. Comemora por ~2 meses depois da última parcela.
+- **Reservas** (Início, `renderReservas`): 🛟 reserva de emergência e 💵 dinheiro em espécie, cada pessoa a sua.
+  Ao fechar o dia, o "guardar X%" pergunta o destino (reserva, espécie ou o cofrinho, se houver) e lembra a escolha.
 - **Gastinhos que somam**: mesma descrição 4x+ no mês, média ≤ R$ 80, total ≥ R$ 60; aviso ao lançar.
 
 ## Decisões do casal (não refazer)
 - **Não** querem forma de pagamento (Pix/dinheiro/cartão).
-- **Não** querem reserva para meses fracos.
+- **Não** querem reserva para meses fracos (planejamento automático). A reserva de emergência/espécie
+  que existe é só onde a pessoa guarda o X% do dia — pedida pelo dono em dez/2026.
 - Cada pessoa só edita as próprias contas.
 
 ## Ideias ainda não feitas (sugeridas, não pedidas)
