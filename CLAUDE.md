@@ -22,7 +22,7 @@ Repositório: walisonws/financas. Fazer push na `main` publica no GitHub Pages (
 - **Quem já usava não cria e-mail** (decisão do dono): com o código salvo no aparelho, o app faz login
   automático (Firebase "Anônimo") e liga o aparelho à conta. Quem trocou de celular usa "Entrar com meu código".
 - **Conta nova só com e-mail e senha** (as regras barram `auth.provider === 'anonymous'` criando `info`).
-- Provedores ligados no Firebase: E-mail/senha e Anônimo. O projeto fica na 2ª conta Google do navegador (`/u/1/`).
+- Provedores ligados no Firebase: E-mail/senha e Anônimo. O projeto abre na conta Google `/u/0/` do Chrome.
 - **Regras do banco**: o texto fica em `admin.html` (`REGRAS`, com `ADMIN_UID`). O dono copia pelo painel e cola no
   Firebase. Plano/validade só o dono muda; conta nova nasce `vitalicio` (regras antigas: só `trial` de até 8 dias — o app
   tenta `vitalicio` e, se o banco recusar, grava `trial`). Se mudar onde o app grava,
