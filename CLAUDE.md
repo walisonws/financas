@@ -68,6 +68,11 @@ Lembrete do DAS do MEI, melhor dia de compra no cartão, ordem para quitar dívi
 Limite de pessoas por conta (próximo passo combinado). E-mail de boas-vindas com visual próprio: o Firebase
 **não deixa editar o texto** dos e-mails (só idioma, já em português) — precisaria de EmailJS ou SMTP próprio.
 
+## Onde paramos (05/12/2026)
+O dono limpou a conversa aqui. Tudo que foi pedido está publicado (login, painel novo, Livre das dívidas,
+preview/instalar, reservas). Próximo passo combinado, só quando ele pedir: **limite de pessoas por conta**.
+Adiados: e-mail de boas-vindas com visual próprio; ícone PNG para o iPhone (`icon.svg` ainda é o antigo).
+
 ## Como testar
 Testar com Firebase falso (localStorage `fake_db`) servindo uma cópia do `index.html` localmente,
 nunca no banco real. O falso precisa imitar também o login (`fake_auth_users`, `fake_auth_cur`) e as regras
