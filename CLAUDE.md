@@ -73,9 +73,12 @@ Lembrete do DAS do MEI, melhor dia de compra no cartão, ordem para quitar dívi
 Limite de pessoas por conta (próximo passo combinado). E-mail de boas-vindas com visual próprio: o Firebase
 **não deixa editar o texto** dos e-mails (só idioma, já em português) — precisaria de EmailJS ou SMTP próprio.
 
-## Onde paramos (05/12/2026)
-O dono limpou a conversa aqui. Tudo que foi pedido está publicado (login, painel novo, Livre das dívidas,
-preview/instalar, reservas). Próximo passo combinado, só quando ele pedir: **limite de pessoas por conta**.
+## Onde paramos (05/12/2026, noite)
+Tudo publicado (app mais rápido, sem assinatura, saldo inicial, ícones PNG). Regras novas já estão no Firebase
+(o projeto abre na conta Google `/u/0/` do Chrome). Próximo, combinado para o dia seguinte: **cobrança pelo
+Mercado Pago** — etapa 1: tela no fim do teste com link do MP + liberar pelo painel; etapa 2: webhook liberando
+sozinho (fora do app; chave secreta nunca no `index.html`). Falta o dono decidir: preço, dias de teste, o que fazer
+com quem já usa, e se o app bloqueia tudo ou só lançar quando o teste acaba. Depois: limite de pessoas por conta.
 Adiados: e-mail de boas-vindas com visual próprio.
 
 ## Sem assinatura (dez/2026)
