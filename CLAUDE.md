@@ -24,7 +24,8 @@ Repositório: walisonws/financas. Fazer push na `main` publica no GitHub Pages (
 - **Conta nova só com e-mail e senha** (as regras barram `auth.provider === 'anonymous'` criando `info`).
 - Provedores ligados no Firebase: E-mail/senha e Anônimo. O projeto fica na 2ª conta Google do navegador (`/u/1/`).
 - **Regras do banco**: o texto fica em `admin.html` (`REGRAS`, com `ADMIN_UID`). O dono copia pelo painel e cola no
-  Firebase. Plano/validade só o dono muda; conta nova só nasce `trial` de até 8 dias. Se mudar onde o app grava,
+  Firebase. Plano/validade só o dono muda; conta nova nasce `vitalicio` (regras antigas: só `trial` de até 8 dias — o app
+  tenta `vitalicio` e, se o banco recusar, grava `trial`). Se mudar onde o app grava,
   conferir se as regras deixam.
 - Painel (`admin.html`): login do dono, clientes, **duplicadas** (mesmo nome de pessoa) e **paradas** (sem uso e sem pagar).
   Último uso = `info.ultimoAcesso` (o app grava 1x por dia) ou o lançamento mais novo.
@@ -75,7 +76,13 @@ Limite de pessoas por conta (próximo passo combinado). E-mail de boas-vindas co
 ## Onde paramos (05/12/2026)
 O dono limpou a conversa aqui. Tudo que foi pedido está publicado (login, painel novo, Livre das dívidas,
 preview/instalar, reservas). Próximo passo combinado, só quando ele pedir: **limite de pessoas por conta**.
-Adiados: e-mail de boas-vindas com visual próprio; ícone PNG para o iPhone (`icon.svg` ainda é o antigo).
+Adiados: e-mail de boas-vindas com visual próprio.
+
+## Sem assinatura (dez/2026)
+O app não tem mais trial, limite grátis nem tela "Vire Pro": `isPro()` sempre `true`. Não recriar banner/modal de plano.
+Ícones: `favicon.ico`, `icon-180.png` (iPhone), `icon-192/512.png` (any) e `icon-maskable-192/512.png` (maskable),
+todos com o desenho do `icon.svg` (coroa dourada). "Em caixa" agora se chama **Saldo inicial do mês**.
+Convite de instalar só aparece depois de 20s de uso ou do primeiro lançamento.
 
 ## Como testar
 Testar com Firebase falso (localStorage `fake_db`) servindo uma cópia do `index.html` localmente,

@@ -8,8 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="apple-mobile-web-app-title" content="Grana Pro"/>
 <link rel="manifest" href="manifest.json"/>
+<link rel="icon" href="favicon.ico" sizes="any"/>
 <link rel="icon" type="image/svg+xml" href="icon.svg"/>
-<link rel="apple-touch-icon" href="icon.svg"/>
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png"/>
 <!-- Preview do link (WhatsApp, Instagram, Facebook, X) -->
 <meta name="description" content="Grana Pro: controle financeiro pra quem ganha por dia. Meta do dia, contas fixas, parcelas e cofrinho — sozinho ou em casal."/>
 <meta property="og:type" content="website"/>
@@ -77,93 +78,8 @@ let _cofreMovs = [];       // histórico do cofrinho: quem guardou/tirou (grupos
 let _cofreVerTodas = false;
 let mesAtivoIdx  = now.getMonth();
 
-// ── CONFIGURAÇÕES COMERCIAIS ──────────────────────────────────────────────
-const LIMITE_FREE_LANCAMENTOS = 40;     // ← AJUSTÁVEL: limite mensal no Free
-const TRIAL_DIAS = 7;                    // ← Pro grátis ao criar conta
-const PRECO_MENSAL = 'R$ 9,90';
-const WHATSAPP_NUMERO = '5585991053816'; // (85) 99105-3816 com DDI
-const WHATSAPP_MSG = (codigo, nome) =>
-  `Olá! Quero assinar o Grana Pro%0A%0ANome: ${nome||'-'}%0AC%C3%B3digo: ${codigo||'-'}`;
-
-function isPro(){
-  if(!_info) return false;
-  if(_info.plano === 'vitalicio') return true; // Pro de graça pra sempre (testers)
-  if(_info.plano !== 'pro' && _info.plano !== 'trial') return false;
-  return (_info.validoAte || 0) > Date.now();
-}
-function diasRestantes(){
-  if(!_info?.validoAte) return 0;
-  return Math.max(0, Math.ceil((_info.validoAte - Date.now())/86400000));
-}
-function countLancamentosMes(){
-  // Conta os lançamentos CRIADOS no mês real de hoje (por `criadoEm`), não o mês contábil.
-  // Assim, lançar com "data passada" não fura o limite do plano grátis.
-  const hoje = new Date();
-  const ini = new Date(hoje.getFullYear(), hoje.getMonth(), 1).getTime();
-  const fim = new Date(hoje.getFullYear(), hoje.getMonth()+1, 1).getTime();
-  const m = getML();
-  const conta = x => {
-    if(x.pid !== meuPerfil) return false;
-    // Registros novos têm `criadoEm` (timestamp real de criação). Os antigos caem no
-    // comportamento anterior (mês contábil), pra não mudar contagem retroativa.
-    if(typeof x.criadoEm === 'number') return x.criadoEm >= ini && x.criadoEm < fim;
-    return (x.mes||getML()) === m;
-  };
-  const g = (_dados.ganhos||[]).filter(conta).length;
-  const s = (_dados.gastos||[]).filter(conta).length;
-  return g + s;
-}
-function getWhatsappLink(){
-  const c = grupoCode || '';
-  return `https://wa.me/${WHATSAPP_NUMERO}?text=${WHATSAPP_MSG(c, meuNome)}`;
-}
-
-function atualizarBadgesPlano(){
-  const banner = document.getElementById('banner-plano');
-  if(!banner) return;
-  const usados = countLancamentosMes();
-  const restantes = LIMITE_FREE_LANCAMENTOS - usados;
-
-  if(isPro()){
-    if(_info.plano === 'trial'){
-      const dias = diasRestantes();
-      banner.innerHTML = `<div class="banner-plano trial">
-        🎁 <strong>Trial Pro ativo</strong> · ${dias} dia${dias===1?'':'s'} restante${dias===1?'':'s'}
-        <button onclick="abrirModalPro('trial')" class="banner-btn">Assinar</button>
-      </div>`;
-      banner.style.display = 'block';
-    } else {
-      // Pro pago ou vitalício — não mostra banner
-      banner.style.display = 'none';
-    }
-  } else if(_info.plano === 'pro' || _info.plano === 'trial'){
-    // Pro venceu (trial expirado conta como Free)
-    banner.innerHTML = `<div class="banner-plano vencido">
-      ⚠️ <strong>Plano Pro venceu</strong> · funções extras travadas
-      <button onclick="abrirModalPro('vencido')" class="banner-btn">Renovar ${PRECO_MENSAL}</button>
-    </div>`;
-    banner.style.display = 'block';
-  } else {
-    // Free puro
-    if(restantes <= 10){
-      const cor = restantes <= 0 ? 'vencido' : 'trial';
-      const txt = restantes <= 0
-        ? `🚫 <strong>Limite atingido</strong> (${usados}/${LIMITE_FREE_LANCAMENTOS} este mês)`
-        : `⚠️ Faltam <strong>${restantes}</strong> de ${LIMITE_FREE_LANCAMENTOS} lançamentos no plano grátis`;
-      banner.innerHTML = `<div class="banner-plano ${cor}">
-        ${txt}
-        <button onclick="abrirModalPro('limite')" class="banner-btn">Liberar ilimitado</button>
-      </div>`;
-      banner.style.display = 'block';
-    } else {
-      banner.innerHTML = `<div class="banner-plano free">
-        📊 ${usados}/${LIMITE_FREE_LANCAMENTOS} lançamentos este mês · plano grátis
-        <button onclick="abrirModalPro('upgrade')" class="banner-btn">Ver Pro</button>
-      </div>`;
-      banner.style.display = 'block';
-    }
-  }
-}
+// Sem assinatura: tudo liberado para todo mundo.
+function isPro(){ return true; }
 let mesAtivoYear = now.getFullYear();
 
 // ── UTILS ──────────────────────────────────────────────────────────────────
@@ -693,10 +609,15 @@ window.selecionarModo = function(modo){
   document.getElementById('btn-entrar-grupo').textContent = codigo ? 'Entrar na minha conta' : 'Entrar no grupo';
 }
 
-// Cria uma conta nova (solo ou grupo) com 7 dias de Pro grátis.
+// Cria uma conta nova (solo ou grupo). Sem assinatura: já nasce vitalícia.
 async function criarConta(code, modo, nome){
-  const trialFim = Date.now() + TRIAL_DIAS*86400000;
-  await set(ref(db,`grupos/${code}/info`),{modo, criado:Date.now(), plano:'trial', validoAte:trialFim});
+  try{
+    await set(ref(db,`grupos/${code}/info`),{modo, criado:Date.now(), plano:'vitalicio', validoAte:Date.now()+99*365*86400000});
+  }catch(e){
+    // Regras antigas do banco (antes do dono colar as novas) só aceitam 'trial'.
+    // Tanto faz: o app libera tudo para todo mundo.
+    await set(ref(db,`grupos/${code}/info`),{modo, criado:Date.now(), plano:'trial', validoAte:Date.now()+7*86400000});
+  }
   await vincularConta(code, 'p1', nome, modo);
   await set(ref(db,`grupos/${code}/membros/p1`),{nome, cor:'#d4af37', ts:Date.now()});
   enviarBoasVindas();
@@ -874,7 +795,7 @@ function renderTudoLogo(){
 function escutarDados(){
   _dados = { ganhos:[], gastos:[], fixos:[], historico:[], caixa:{} };
   if(lerCacheDados()){
-    try{ atualizarBadgesPlano(); renderNavMembros(); renderTudo(); }catch(e){ console.warn('cache', e); }
+    try{ renderNavMembros(); renderTudo(); }catch(e){ console.warn('cache', e); }
   }
 
   // Escuta o info do grupo (plano, validoAte) — se não existe, cria como trial
@@ -890,7 +811,6 @@ function escutarDados(){
       Object.entries(metas).forEach(([pid, p])=>{ if(p && typeof p==='object') ups[`planoDia/${pid}`] = p; });
       update(ref(db,`grupos/${grupoCode}`), ups).catch(()=>{});
       _info = { ...v, plano: restaurado };
-      atualizarBadgesPlano();
       return;
     }
     if(!v.plano){
@@ -902,7 +822,6 @@ function escutarDados(){
     } else {
       _info = v;
     }
-    atualizarBadgesPlano();
     if(typeof renderMeu === 'function' && document.getElementById('sec-meu')?.classList.contains('active')) renderMeu();
   }, err=>{
     // Sem permissão: a conta foi apagada ou o acesso foi tirado no painel.
@@ -1097,7 +1016,6 @@ function _renderSecao(name){
   else if(name==='historico') renderHistorico();
 }
 window.showSection = function(name, idx){
-  if(name==='historico' && !isPro()){ abrirModalPro('feature'); return; }
   if(_transitioning) return;
 
   const oldIdx = _tabAtiva;
@@ -1237,7 +1155,6 @@ function renderMeu(){
     // Verifica notificações de vencimento após 2s (dá tempo do usuário ver o app)
     setTimeout(()=>{ if(isPro()) solicitarNotificacoes().then(ok=>{ if(ok) verificarNotificacoesBills(); }); }, 2000);
   }
-  atualizarBadgesPlano();
   const target = membroAtivo || meuPerfil;
   const isTodos = target === 'todos';
   const membro = isTodos ? {id:'todos', nome:'Todos', cor:'#7c3aed'} : membros.find(m=>m.id===target);
@@ -1314,9 +1231,10 @@ function renderMeu(){
     // Só a partir do 3º dia (antes disso a média engana) e antes do último dia
     if(ehMesAtual && totalGanho > 0 && diaH >= 3 && diaH < diasNoMes){
       const mediaDia = totalGanho / diaH;
-      const previsto = Math.round(mediaDia * diasNoMes);
-      prevEl.innerHTML = `📈 No ritmo atual, o mês fecha com <strong>~${fmt(previsto)}</strong> de entrada · média ${fmt(mediaDia)}/dia`;
-      prevEl.style.display = 'block';
+      const previsto = Math.max(0, Math.round(mediaDia * diasNoMes));
+      // Só fala de ENTRADAS (o que vai entrar), sempre como valor positivo.
+      prevEl.innerHTML = `📈 No ritmo atual, devem entrar <strong>uns ${fmt(previsto)}</strong> no mês · média de ${fmt(mediaDia)} por dia`;
+      prevEl.style.display = previsto > 0 ? 'block' : 'none';
     } else {
       prevEl.style.display = 'none';
     }
@@ -1816,7 +1734,7 @@ window.abrirEditarCaixa = function(){
   const isEu = (target === meuPerfil);
   const nome = isEu ? 'você' : ((membros.find(m=>m.id===target)||{}).nome || 'a pessoa');
   document.getElementById('modal-caixa-sub').textContent =
-    `Quanto ${nome} tinha guardado no começo de ${getMesAtivo()}`;
+    `Dinheiro que ${nome} já tinha ao começar ${getMesAtivo()}`;
   _numpadCaixaCents = Math.round(getCaixa(target) * 100);
   numpadCaixaSync();
   document.getElementById('modal-caixa').classList.add('show');
@@ -1827,7 +1745,7 @@ window.confirmarCaixa = async function(){
   const pid = _caixaEditPid || meuPerfil;
   await setCaixa(pid, val);
   fecharModalCaixa();
-  showToast('Valor em caixa salvo!');
+  showToast('Saldo inicial salvo!');
 }
 
 // ── COFRINHO / META DE ECONOMIA ─────────────────────────────────────────────
@@ -1933,7 +1851,6 @@ window.numpadCofreAlvoBack  = function(){ _cofreAlvoCents=Math.floor(_cofreAlvoC
 window.numpadCofreAlvoClear = function(){ _cofreAlvoCents=0; numpadCofreAlvoSync(); }
 
 window.abrirCofrinhoConfig = function(modo){
-  if(!isPro()){ abrirModalPro('feature'); return; }
   if(modo==='editar' && _cofrinho){
     _cofreEmoji = _cofrinho.emoji || '🐷';
     _cofreAlvoCents = Math.round((_cofrinho.alvo||0)*100);
@@ -2196,10 +2113,14 @@ function renderPlanoDia(target){
   const fmt0 = v => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
 
   const meuHoje = _somaV(_dados.ganhos.filter(g=>g.pid===meuPerfil && _ehHoje(g.ts)));
+  const meuGastoHoje = _somaV(_dados.gastos.filter(g=>g.pid===meuPerfil && _ehHoje(g.ts)));
   const noite = new Date().getHours() >= 20;
   const meuTrab = planoDe(meuPerfil).dias.includes(new Date().getDay());
+  // Gastou mais do que entrou hoje: o dia fechou no vermelho (nada de verde nem ✓).
   const btnFechar = !podeFechar ? '' : (meuHoje > 0
-    ? `<button class="pd-fechar feito" onclick="fecharDia()">✓ ${isTodos?'Meu dia fechado':'Dia fechado'} · ${fmt0(meuHoje)} <span>corrigir</span></button>`
+    ? (meuGastoHoje > meuHoje
+      ? `<button class="pd-fechar feito neg" onclick="fecharDia()">${isTodos?'Meu dia fechou':'Dia fechou'} no vermelho · −${fmt0(meuGastoHoje-meuHoje)} <span>corrigir</span></button>`
+      : `<button class="pd-fechar feito" onclick="fecharDia()">✓ ${isTodos?'Meu dia fechado':'Dia fechado'} · ${fmt0(meuHoje)} <span>corrigir</span></button>`)
     : `<button class="pd-fechar${noite&&meuTrab?' pulsa':''}" onclick="fecharDia()">${noite&&meuTrab?'🌙 Já fechou o dia? Lançar agora':(isTodos?'✓ Fechar o meu dia':'✓ Fechar o dia')}</button>`);
 
   if(semPlano){
@@ -2218,7 +2139,8 @@ function renderPlanoDia(target){
   else {
     metaV = fmt0(meta);
     pctMeta = meta>0 ? Math.min(100, entrou/meta*100) : 100;
-    if(entrou >= meta && entrou>0){ metaCls='ok'; metaS = entrou-meta >= 1 ? `✓ batida · +${fmt0(entrou-meta)}` : '✓ meta batida'; }
+    if(entrou > 0 && gasto > entrou){ metaCls='mal'; metaS = `entrou ${fmt0(entrou)}, mas saiu ${fmt0(gasto)}`; }
+    else if(entrou >= meta && entrou>0){ metaCls='ok'; metaS = entrou-meta >= 1 ? `✓ batida · +${fmt0(entrou-meta)}` : '✓ meta batida'; }
     else if(entrou > 0) metaS = `faltam ${fmt0(meta-entrou)}`;
     else metaS = 'ainda não lançou';
   }
@@ -2634,11 +2556,6 @@ let _modalCatExpandido = false; // grade de categorias aberta?
 let _catTocadaManual = false;   // usuário escolheu categoria na mão neste lançamento?
 
 window.abrirModal = function(tipo, editKey){
-  // Checa limite de lançamentos no Free
-  if(!editKey && !isPro() && countLancamentosMes() >= LIMITE_FREE_LANCAMENTOS){
-    abrirModalPro('limite');
-    return;
-  }
   _modalTipo = tipo;
   _modalCat = 'Alimentação';
   _modalEditKey = editKey || null;
@@ -2859,7 +2776,6 @@ let _catEdit  = null;
 let _catOrigem = 'tx'; // 'tx' | 'fixo' | 'gerenciar'
 
 window.criarCategoria = function(origem){
-  if(!isPro()){ abrirModalPro('feature'); return; }
   abrirModalCategoria('nova', origem || 'tx');
 };
 
@@ -2942,7 +2858,6 @@ async function migrarNomeCategoria(antigo, novo){
 
 // ── GERENCIAR CATEGORIAS ────────────────────────────────────────────────────
 window.abrirGerenciarCats = function(){
-  if(!isPro()){ abrirModalPro('feature'); return; }
   renderGerenciarCats();
   document.getElementById('modal-gerenciar').classList.add('show');
 };
@@ -3003,12 +2918,18 @@ window.confirmarModal = async function(){
     showToast('Atualizado! ✓');
   } else if(_modalTipo === 'in'){
     const ts = _modoDia ? Date.now() : (_modalDataTs || Date.now());
-    await push(ref(db,`grupos/${grupoCode}/ganhos`),{
+    const novoRef = await push(ref(db,`grupos/${grupoCode}/ganhos`),{
       pid:meuPerfil, desc:desc||(_modoDia?'Faturamento do dia':'Ganho do dia'), valor:val,
       data:getDataDeTs(ts), mes:getMesDeTs(ts), ts:ts, criadoEm:Date.now()
     });
-    showToast(_modoDia ? 'Dia fechado! 💰' : (_modalDataTs ? 'Entrada lançada (data passada)! 💰' : 'Entrada lançada! 💰'));
-    if(_ehHoje(ts)) sugerirGuardar(val);
+    // Se hoje saiu mais do que entrou, o dia não fechou bem: avisa e não sugere guardar.
+    const entrouHj = _somaV(_dados.ganhos.filter(g=>g.pid===meuPerfil && _ehHoje(g.ts))) 
+      + (_ehHoje(ts) && !_dados.ganhos.some(g=>g._key===novoRef?.key) ? val : 0); // ainda não chegou do banco
+    const saiuHj   = _somaV(_dados.gastos.filter(g=>g.pid===meuPerfil && _ehHoje(g.ts)));
+    const noVermelho = _ehHoje(ts) && saiuHj > entrouHj;
+    if(noVermelho) showToast(`Dia fechado no vermelho: saiu ${fmt(saiuHj-entrouHj)} a mais do que entrou`, 'error');
+    else showToast(_modoDia ? 'Dia fechado! 💰' : (_modalDataTs ? 'Entrada lançada (data passada)! 💰' : 'Entrada lançada! 💰'));
+    if(_ehHoje(ts) && !noVermelho) sugerirGuardar(val);
     if(_modoDia && 'Notification' in window && Notification.permission==='default') setTimeout(()=>solicitarNotificacoes(), 1500);
   } else {
     if(!desc){ showToast('Descreva o gasto','error'); return; }
@@ -3022,6 +2943,7 @@ window.confirmarModal = async function(){
     showToast(_modalDataTs ? 'Gasto registrado (data passada)!' : 'Gasto registrado!');
   }
   haptic(40);
+  if(!_modalEditKey) window.dispatchEvent(new Event('grana:lancou')); // libera o convite de instalar
   fecharModal();
 }
 
@@ -3050,7 +2972,6 @@ window.abrirEditarFixo = function(key){
 }
 
 window.abrirCriarFixo = function(){
-  if(!isPro()){ abrirModalPro('feature'); return; }
   _editFixoKey = null;
   _fixoCat     = 'Moradia';
   document.getElementById('modal-fixo-titulo').textContent = '📋 Nova conta';
@@ -3422,8 +3343,6 @@ function filtrarPorPeriodo(arr, periodo){
 }
 
 window.setResumoPeriodo = function(p){
-  // Hoje/Semana/Dia são Pro
-  if((p==='hoje' || p==='semana' || p==='dia') && !isPro()){ abrirModalPro('feature'); return; }
   _resumoPeriodo = p;
   document.querySelectorAll('.resumo-period-btn[data-p]').forEach(b=>{
     b.classList.toggle('active', b.dataset.p===p);
@@ -3445,7 +3364,6 @@ window.setResumoMembro = function(tipo){
 }
 
 window.abrirDiaPicker = function(){
-  if(!isPro()){ abrirModalPro('feature'); return; }
   const inp = document.getElementById('resumo-dia-input');
   // Preenche com a data atual ou a já selecionada
   const base = _resumoDataEspecifica ? new Date(_resumoDataEspecifica) : new Date();
@@ -3633,7 +3551,7 @@ function renderResumoGrupo(){
         <div class="rm-nome">${esc(m.nome)}</div>
         <div class="rm-saldo" style="color:${saldo>=0?'var(--green)':'var(--red)'}">${fmtSigned(saldo)}</div>
       </div>
-      ${incluiFixos ? `<div class="rm-row"><span>Em caixa (início)</span><span style="color:var(--green)">${fmt(caixaM)}</span></div>` : ''}
+      ${incluiFixos ? `<div class="rm-row"><span>Saldo inicial do mês</span><span style="color:var(--green)">${fmt(caixaM)}</span></div>` : ''}
       <div class="rm-row"><span>Entradas</span><span style="color:var(--in)">${fmt(tG)} <small style="color:var(--text3)">(${ganhos.length})</small>${cm.selG}</span></div>
       <div class="rm-row"><span>Gastos diários</span><span style="color:var(--red)">${fmt(tDiario)} <small style="color:var(--text3)">(${gastos.length})</small>${cm.selD}</span></div>
       ${incluiFixos ? `<div class="rm-row"><span>Fixos pagos</span><span style="color:var(--orange)">${fmt(tFixo)}</span></div>` : ''}
@@ -4067,7 +3985,7 @@ function renderHistorico(){
     <div class="hist-card" style="position:relative">
       <button class="hist-del" onclick="delHistorico('${h._key}','${escapar(h.mes)}')">×</button>
       <div class="hist-mes">${h.mes}</div>
-      ${(typeof h.totalCaixa === 'number') ? `<div class="hist-row"><span>Em caixa (início)</span><span style="color:var(--green)">${fmt(h.totalCaixa)}</span></div>` : ''}
+      ${(typeof h.totalCaixa === 'number') ? `<div class="hist-row"><span>Saldo inicial do mês</span><span style="color:var(--green)">${fmt(h.totalCaixa)}</span></div>` : ''}
       <div class="hist-row"><span>Renda total</span><span style="color:var(--in);font-weight:600">${fmt(h.totalGanho)}</span></div>
       <div class="hist-row"><span>Gastos diários</span><span style="color:var(--red)">${fmt(h.totalGastoDiario||0)}</span></div>
       <div class="hist-row"><span>Contas fixas pagas</span><span style="color:var(--orange)">${fmt(h.totalFixo||0)}</span></div>
@@ -4314,32 +4232,7 @@ function maybeMostrarWelcome(){
   }
 }
 
-window.abrirModalPro = function(motivo){
-  const titulos = {
-    limite:   'Você atingiu o limite mensal!',
-    vencido:  'Seu Pro venceu — renove pra liberar tudo',
-    trial:    'Aproveite e assine antes do trial acabar!',
-    upgrade:  'Libere o Grana Pro completo',
-    feature:  'Esta função é Pro 👑'
-  };
-  const subs = {
-    limite:  `Você usou ${countLancamentosMes()} de ${LIMITE_FREE_LANCAMENTOS} lançamentos. No Pro é <strong>ilimitado</strong> por <strong style="color:var(--gold)">${PRECO_MENSAL}</strong>`,
-    vencido: `Seu acesso Pro venceu, mas seus dados estão guardados. Renove por <strong style="color:var(--gold)">${PRECO_MENSAL}</strong>`,
-    trial:   `Você está no trial gratuito. Continue com tudo liberado por <strong style="color:var(--gold)">${PRECO_MENSAL}/mês</strong>`,
-    upgrade: `Por apenas <strong style="color:var(--gold)">${PRECO_MENSAL}/mês</strong> você desbloqueia tudo`,
-    feature: `Libere todas as funções por <strong style="color:var(--gold)">${PRECO_MENSAL}/mês</strong>`
-  };
-  document.getElementById('modal-pro-titulo').textContent = titulos[motivo] || titulos.upgrade;
-  document.getElementById('modal-pro-sub').innerHTML       = subs[motivo]    || subs.upgrade;
-  document.getElementById('modal-pro-zap').href            = getWhatsappLink();
-  document.getElementById('modal-pro').classList.add('show');
-}
-window.fecharModalPro = function(){
-  _fecharOverlay('modal-pro');
-}
-
 window.compartilharResumo = async function(){
-  if(!isPro()){ abrirModalPro('feature'); return; }
   const p = _resumoPeriodo;
   const diaLabel = _resumoDataEspecifica ? new Date(_resumoDataEspecifica).toLocaleDateString('pt-BR') : '';
   const periodoLabel = {hoje:'Hoje', semana:'Últimos 7 dias', mes:getMesAtivo(), dia:'Dia '+diaLabel}[p];
@@ -5193,14 +5086,6 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .busca-tx button{background:none;border:none;color:var(--text3);font-size:16px;cursor:pointer;padding:4px}
 .busca-resumo{font-size:12px;color:var(--text2);margin:-4px 2px 10px}
 .busca-resumo strong{font-weight:700}
-.banner-plano{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;border-radius:12px;font-size:12px;color:var(--text2);margin-bottom:10px;border:1px solid var(--border);line-height:1.4;}
-.banner-plano strong{color:var(--text1);}
-.banner-plano.free{background:var(--surface2);}
-.banner-plano.trial{background:rgba(34,197,94,0.08);border-color:rgba(34,197,94,0.25);color:var(--text2);}
-.banner-plano.vencido{background:rgba(239,68,68,0.08);border-color:rgba(239,68,68,0.3);color:var(--text2);}
-.banner-btn{background:var(--gold);color:#fff;border:none;border-radius:8px;padding:6px 12px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;}
-.banner-btn:active{transform:scale(0.95);}
-.pro-feat{font-size:13px;color:var(--text1);padding:5px 0;}
 .lock-overlay{position:relative;}
 .lock-overlay::after{
   content:'👑 Pro';
@@ -5617,7 +5502,8 @@ body{-webkit-font-smoothing:antialiased}
 #saldo-comparacao,#saldo-comparacao span{color:#fff!important;opacity:.95}
 .previsao-mes{color:rgba(255,255,255,.85)}
 .previsao-mes strong{color:#fff}
-#caixa-linha{margin-top:10px;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.16);font-size:13px;font-weight:600;color:#fff;cursor:pointer}
+#caixa-linha .caixa-sub{font-size:11px;font-weight:500;opacity:.8}
+#caixa-linha{margin-top:10px;display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 12px;border-radius:14px;background:rgba(255,255,255,.16);font-size:13px;font-weight:600;color:#fff;cursor:pointer}
 .saldo-hero .cards-resumo{background:rgba(255,255,255,.12);border-radius:14px;padding:12px;margin-top:14px;gap:10px}
 .saldo-hero .mini-card,.saldo-hero .mini-card.entrou{background:transparent;border:none;padding:0;cursor:pointer;border-radius:0}
 .saldo-hero .mini-card-label,.saldo-hero .mini-card.entrou .mini-card-label{color:rgba(255,255,255,.82);text-transform:none;letter-spacing:0;font-size:12px;font-weight:500;margin-bottom:2px}
@@ -5678,6 +5564,8 @@ html[data-theme="light"] .pd-card{box-shadow:0 1px 2px rgba(20,22,39,.04)}
 .pd-fechar{width:100%;margin-top:10px;border:none;border-radius:12px;padding:13px;font:700 15px 'Inter',sans-serif;color:#fff;background:var(--pri-grad);cursor:pointer}
 .pd-fechar span{font-weight:500;opacity:.8;font-size:12px;margin-left:4px;text-decoration:underline}
 .pd-fechar.feito{background:var(--green-bg);color:var(--in)}
+.pd-fechar.feito.neg{background:var(--red-bg);color:var(--red)}
+.pd-box.mal .pd-bar i{background:var(--red)}
 .pd-fechar.pulsa{animation:pdPulsa 1.6s ease-in-out infinite}
 @keyframes pdPulsa{0%,100%{box-shadow:0 0 0 0 rgba(124,58,237,.45)}50%{box-shadow:0 0 0 7px rgba(124,58,237,0)}}
 .pd-rodape{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px}
@@ -5775,7 +5663,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 .nav-icon svg{width:23px;height:23px;display:block}
 .nav-label{font-size:11px}
 /* botões de destaque com o degradê roxo */
-.btn-gold,.banner-btn,.toast-undo-btn{background:var(--pri-grad);color:#fff}
+.btn-gold,.toast-undo-btn{background:var(--pri-grad);color:#fff}
 </style>
 </head>
 <body>
@@ -5946,7 +5834,8 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
         <div id="saldo-comparacao" style="display:none;margin-top:8px;font-size:12px;font-weight:600;opacity:0.85"></div>
         <div id="previsao-mes" class="previsao-mes" style="display:none"></div>
         <div id="caixa-linha" onclick="abrirEditarCaixa()" style="display:none">
-          💰 Em caixa: <strong id="caixa-valor">R$ 0,00</strong><span id="caixa-edit-ic" style="opacity:0.7">✏️</span>
+          <span>💰 Saldo inicial do mês: <strong id="caixa-valor">R$ 0,00</strong> <span id="caixa-edit-ic" style="opacity:0.7">✏️</span></span>
+          <small class="caixa-sub">dinheiro que você já tinha ao começar o mês</small>
         </div>
         <!-- ENTROU / SAIU (dentro do cartão, como no protótipo) -->
         <div class="cards-resumo">
@@ -5976,7 +5865,6 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
       <div id="insights-mes" style="display:none"></div>
 
       <!-- BANNER PLANO (free / trial / pro vencido) -->
-      <div id="banner-plano" style="display:none"></div>
 
       <!-- ALERTA CONTAS A VENCER -->
       <div id="alerta-vencimento" style="display:none"></div>
@@ -6098,7 +5986,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
         <div class="card" id="rs-detalhamento-mes">
           <div class="card-title">Detalhamento do mês</div>
           <div class="balanco-row">
-            <span style="color:var(--text2)">Em caixa (início do mês)</span>
+            <span style="color:var(--text2)">Saldo inicial do mês</span>
             <span style="color:var(--green);font-weight:600" id="rs-caixa">R$ 0</span>
           </div>
           <div class="balanco-row">
@@ -6316,8 +6204,8 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 <div class="modal-overlay" id="modal-caixa" onclick="if(event.target===this)fecharModalCaixa()">
   <div class="modal-card">
     <div class="modal-handle"></div>
-    <div class="modal-titulo" style="color:var(--gold)">💰 Valor em caixa</div>
-    <div class="modal-sub" id="modal-caixa-sub">Quanto você tinha guardado no começo do mês</div>
+    <div class="modal-titulo" style="color:var(--gold)">💰 Saldo inicial do mês</div>
+    <div class="modal-sub" id="modal-caixa-sub">Dinheiro que você já tinha ao começar o mês</div>
 
     <div class="numpad-display">R$ <span id="numpad-caixa-val">0,00</span></div>
     <input type="hidden" id="modal-caixa-valor"/>
@@ -6732,35 +6620,6 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 </div>
 
 <!-- ════════════════════════════════════════════════════════
-     MODAL VIRE PRO
-════════════════════════════════════════════════════════ -->
-<div class="modal-overlay" id="modal-pro" onclick="if(event.target===this)fecharModalPro()">
-  <div class="modal-card">
-    <div class="modal-handle"></div>
-    <div style="text-align:center;padding:8px 0 4px">
-      <div style="font-size:48px">👑</div>
-      <div id="modal-pro-titulo" style="font-size:20px;font-weight:800;color:var(--gold);margin-top:6px">Libere o Grana Pro completo</div>
-      <div id="modal-pro-sub" style="font-size:13px;color:var(--text2);margin-top:4px;line-height:1.5">Por apenas <strong style="color:var(--gold)">R$ 9,90/mês</strong> você desbloqueia tudo</div>
-    </div>
-
-    <div style="background:var(--surface2);border-radius:12px;padding:14px;margin:14px 0">
-      <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--text3);margin-bottom:8px">Você ganha:</div>
-      <div class="pro-feat">📋 Contas fixas com vencimento</div>
-      <div class="pro-feat">⚠️ Alertas de contas a vencer</div>
-      <div class="pro-feat">🗂 Histórico ilimitado de meses</div>
-      <div class="pro-feat">👫 Modo Casal / Família</div>
-      <div class="pro-feat">📊 Resumo Hoje · Semana · Mês</div>
-      <div class="pro-feat">🎨 Categorias customizadas</div>
-      <div class="pro-feat">📤 Compartilhar resumo via WhatsApp</div>
-      <div class="pro-feat">♾️ Lançamentos ilimitados</div>
-    </div>
-
-    <a id="modal-pro-zap" href="#" target="_blank" rel="noopener" class="modal-btn modal-btn-confirm in" style="text-decoration:none;display:block;text-align:center;background:#25d366">💬 Pagar pelo WhatsApp</a>
-    <button class="modal-btn modal-btn-cancel" onclick="fecharModalPro()" style="margin-top:8px;width:100%">Continuar grátis</button>
-  </div>
-</div>
-
-<!-- ════════════════════════════════════════════════════════
      MODAL CONFIGURAÇÕES
 ════════════════════════════════════════════════════════ -->
 <div class="modal-overlay" id="modal-config" onclick="if(event.target===this)fecharConfiguracoes()">
@@ -6828,8 +6687,14 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
   function fechadoRecente(){
     try{ var t = +localStorage.getItem('grana_instalar_fechado') || 0; return Date.now() - t < 7*86400000; }catch(e){ return false; }
   }
+  // Só convida depois de ~20s de uso ou do primeiro lançamento
+  // (antes, ele cobria o "Pode gastar hoje" logo ao abrir no celular).
+  var liberado = false;
+  function liberar(){ if(liberado) return; liberado = true; if(evtInstalar || ehIOS) mostrar(); }
+  setTimeout(liberar, 20000);
+  window.addEventListener('grana:lancou', liberar);
   function mostrar(){
-    if(jaInstalado() || fechadoRecente()) return;
+    if(!liberado || jaInstalado() || fechadoRecente()) return;
     var b = document.getElementById('instalar-banner');
     if(!b) return;
     if(ehIOS) document.getElementById('inst-btn').textContent = 'Como instalar';
@@ -6852,7 +6717,6 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
   };
   window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); evtInstalar = e; mostrar(); });
   window.addEventListener('appinstalled', function(){ document.getElementById('instalar-banner').style.display = 'none'; });
-  if(ehIOS) window.addEventListener('load', function(){ setTimeout(mostrar, 1500); });
 })();
 
 if('serviceWorker' in navigator){
