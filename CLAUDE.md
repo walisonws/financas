@@ -7,7 +7,11 @@ Repositório: walisonws/financas. Fazer push na `main` publica no GitHub Pages (
 - `index.html` — o app inteiro (HTML + CSS + JS num arquivo só, `<script type="module">`).
 - `admin.html` — painel de administração (planos/assinaturas).
 - `prototipo/` — protótipo do visual, com dados de exemplo (separado do app).
-- `sw.js` — service worker. Depois de mudar o app, os usuários precisam fechar e abrir de novo.
+- `sw.js` — service worker. Abre na hora com a cópia guardada no celular (Firebase SDK e Chart.js também ficam guardados)
+  e baixa a versão nova por trás; quando chega, aparece "Nova versão — toque para atualizar". Se mudar a lista de
+  arquivos guardados, trocar o nome do `CACHE`.
+- Ao abrir, o app mostra os últimos dados guardados no aparelho (`grana_cache_{codigo}` no localStorage, `guardarCache`/
+  `lerCacheDados`) e o banco atualiza logo depois. Sair da conta apaga essa cópia (`limparCacheDados`).
 - `docs/` — designs e planos antigos.
 - `.github/workflows/acordar-banco-studio.yml` — **não é do Grana Pro**: só hospeda o despertador do
   banco do site Studio Lady's (projeto separado, anotações em `Documents\StudioLadys`). Não mexer ao trabalhar no app.

@@ -32,7 +32,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet"/>
 <title>Grana Pro — Controle Financeiro</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import { getDatabase, ref, set, onValue, push, remove, get, update, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
@@ -830,12 +830,56 @@ function iniciarApp(){
   maybeMostrarWelcome();
 }
 
+// ── CÓPIA DOS DADOS NO APARELHO ──────────────────────────────────────────────
+// Ao abrir, mostra na hora os últimos dados guardados no celular; o banco atualiza logo depois.
+// (Só para mostrar: nada é gravado no banco a partir desta cópia.)
+const _cacheChave = ()=>'grana_cache_'+grupoCode;
+let _cacheTimer = null;
+function guardarCache(){
+  clearTimeout(_cacheTimer);
+  _cacheTimer = setTimeout(()=>{
+    try{
+      localStorage.setItem(_cacheChave(), JSON.stringify({
+        v:1, ts:Date.now(), membros, info:_info, cofrinho:_cofrinho, cofreMovs:_cofreMovs,
+        reservas:_reservas, plano:_plano, fixosRevisado:_fixosRevisado, limitesCat:_limitesCat,
+        customCats:_customCats, catMeta:_catMeta,
+        dados:{ ganhos:_dados.ganhos, gastos:_dados.gastos, fixos:_dados.fixos, caixa:_dados.caixa }
+      }));
+    }catch(e){ /* sem espaço: tudo bem, só abre um pouco mais devagar */ }
+  }, 1000);
+}
+function lerCacheDados(){
+  let c = null;
+  try{ c = JSON.parse(localStorage.getItem(_cacheChave())||'null'); }catch(e){}
+  if(!c || c.v!==1) return false;
+  membros = c.membros||[]; _info = c.info||_info; _cofrinho = c.cofrinho??null; _cofreMovs = c.cofreMovs||[];
+  _reservas = c.reservas||{}; _plano = c.plano||{}; _fixosRevisado = c.fixosRevisado||{};
+  _limitesCat = c.limitesCat||{}; _customCats = c.customCats||[]; _catMeta = c.catMeta||{};
+  const d = c.dados||{};
+  _dados.ganhos = d.ganhos||[]; _dados.gastos = d.gastos||[]; _dados.fixos = d.fixos||[]; _dados.caixa = d.caixa||{};
+  return true;
+}
+function limparCacheDados(){
+  try{ Object.keys(localStorage).filter(k=>k.startsWith('grana_cache_')).forEach(k=>localStorage.removeItem(k)); }catch(e){}
+}
+// Junta várias atualizações seguidas do banco num desenho só da tela.
+let _renderAgendado = false;
+function renderTudoLogo(){
+  if(_renderAgendado) return;
+  _renderAgendado = true;
+  requestAnimationFrame(()=>{ _renderAgendado = false; renderTudo(); });
+}
+
 // ── LISTENERS ──────────────────────────────────────────────────────────────
 function escutarDados(){
   _dados = { ganhos:[], gastos:[], fixos:[], historico:[], caixa:{} };
+  if(lerCacheDados()){
+    try{ atualizarBadgesPlano(); renderNavMembros(); renderTudo(); }catch(e){ console.warn('cache', e); }
+  }
 
   // Escuta o info do grupo (plano, validoAte) — se não existe, cria como trial
   onValue(ref(db,`grupos/${grupoCode}/info`), snap=>{
+    guardarCache();
     const v = snap.val() || {};
     if(v.plano && typeof v.plano === 'object'){
       // Conserto: uma versão (dez/2026) gravou as metas do dia em info/plano/{pid},
@@ -864,13 +908,14 @@ function escutarDados(){
     // Sem permissão: a conta foi apagada ou o acesso foi tirado no painel.
     console.warn('info', err);
     if(String(err?.code||err?.message||'').toLowerCase().includes('permission')){
-      ['grana_code','grana_perfil','grana_nome','grana_modo','grana_uid'].forEach(k=>localStorage.removeItem(k));
+      ['grana_code','grana_perfil','grana_nome','grana_modo','grana_uid'].forEach(k=>localStorage.removeItem(k)); limparCacheDados();
       showToast('Essa conta não está mais disponível','error');
       setTimeout(()=>location.reload(), 1800);
     }
   });
 
   onValue(ref(db,`grupos/${grupoCode}/membros`), snap=>{
+    guardarCache();
     const raw = snap.val()
       ? Object.entries(snap.val()).map(([k,v])=>({...v, id:k}))
       : [];
@@ -880,50 +925,60 @@ function escutarDados(){
     renderCofrinho(); // a divisão por pessoa depende da lista de membros
   });
   onValue(ref(db,`grupos/${grupoCode}/ganhos`), snap=>{
+    guardarCache();
     _dados.ganhos = snap.val()
       ? Object.entries(snap.val()).map(([k,v])=>({...v, _key:k}))
       : [];
-    renderTudo();
+    renderTudoLogo();
   });
   onValue(ref(db,`grupos/${grupoCode}/gastos`), snap=>{
+    guardarCache();
     _dados.gastos = snap.val()
       ? Object.entries(snap.val()).map(([k,v])=>({...v, _key:k}))
       : [];
-    renderTudo();
+    renderTudoLogo();
   });
   onValue(ref(db,`grupos/${grupoCode}/fixos`), snap=>{
+    guardarCache();
     _dados.fixos = snap.val()
       ? Object.entries(snap.val()).map(([k,v])=>({...v, _key:k}))
       : [];
-    renderTudo();
+    renderTudoLogo();
     gerarFixosRecorrentes(); // recorrência mensal (roda 1x por sessão)
   });
   onValue(ref(db,`grupos/${grupoCode}/caixa`), snap=>{
+    guardarCache();
     _dados.caixa = snap.val() || {};
-    renderTudo();
+    renderTudoLogo();
   });
   onValue(ref(db,`grupos/${grupoCode}/cofrinho`), snap=>{
+    guardarCache();
     _cofrinho = snap.val() || null;
-    renderTudo();
+    renderTudoLogo();
   });
   onValue(ref(db,`grupos/${grupoCode}/reservas`), snap=>{
+    guardarCache();
     _reservas = snap.val() || {};
-    renderTudo();
+    renderTudoLogo();
   });
   onValue(ref(db,`grupos/${grupoCode}/planoDia`), snap=>{
+    guardarCache();
     _plano = snap.val() || {};
-    renderTudo();
+    renderTudoLogo();
   });
   onValue(ref(db,`grupos/${grupoCode}/info/fixosRevisado`), snap=>{
+    guardarCache();
     _fixosRevisado = snap.val() || {};
     if(document.getElementById('sec-fixos')?.classList.contains('active')) renderFixos();
   });
   onValue(ref(db,`grupos/${grupoCode}/limitesCat`), snap=>{
+    guardarCache();
     _limitesCat = {};
     Object.values(snap.val()||{}).forEach(v=>{ if(v && v.cat && Number(v.valor)>0) _limitesCat[v.cat] = Number(v.valor); });
     if(document.getElementById('sec-resumo')?.classList.contains('active')) renderResumo();
   });
   onValue(ref(db,`grupos/${grupoCode}/cofrinhoMovs`), snap=>{
+    guardarCache();
     _cofreMovs = snap.val()
       ? Object.entries(snap.val()).map(([k,v])=>({...v, _key:k})).sort((a,b)=>(b.ts||0)-(a.ts||0))
       : [];
@@ -937,6 +992,7 @@ function escutarDados(){
     if(secHist && secHist.classList.contains('active')) renderHistorico();
   });
   onValue(ref(db,`grupos/${grupoCode}/categorias`), snap=>{
+    guardarCache();
     _customCats = snap.val()
       ? Object.entries(snap.val()).map(([k,v])=>({...v, _key:k}))
       : [];
@@ -946,6 +1002,7 @@ function escutarDados(){
     if(document.getElementById('modal-gerenciar').classList.contains('show')) renderGerenciarCats();
   });
   onValue(ref(db,`grupos/${grupoCode}/categoriasMeta`), snap=>{
+    guardarCache();
     _catMeta = snap.val() || {};
     // Defensivo: alguns elementos/funções só existem depois de outras tasks.
     const mtx = document.getElementById('modal-tx');
@@ -954,7 +1011,7 @@ function escutarDados(){
     if(mtx && mtx.classList.contains('show')) renderModalCats();
     if(mfx && mfx.classList.contains('show')) renderModalCatsFixo();
     if(mgr && mgr.classList.contains('show') && typeof renderGerenciarCats==='function') renderGerenciarCats();
-    renderTudo();
+    renderTudoLogo();
   });
 }
 
@@ -4339,7 +4396,7 @@ window.desconectar = function(){
   sairDoLogin();
 }
 window.sairDoLogin = async function(){
-  ['grana_code','grana_perfil','grana_nome','grana_modo','grana_uid'].forEach(k=>localStorage.removeItem(k));
+  ['grana_code','grana_perfil','grana_nome','grana_modo','grana_uid'].forEach(k=>localStorage.removeItem(k)); limparCacheDados();
   try{ await signOut(auth); }catch(e){}
   location.reload();
 }
@@ -6801,6 +6858,17 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 if('serviceWorker' in navigator){
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/financas/sw.js');
+  });
+  // Chegou versão nova do app: oferece atualizar com um toque.
+  navigator.serviceWorker.addEventListener('message', function(e){
+    if(!e.data || e.data.tipo !== 'nova-versao' || document.getElementById('aviso-versao')) return;
+    var d = document.createElement('div');
+    d.id = 'aviso-versao';
+    d.textContent = '✨ Nova versão do app — toque para atualizar';
+    d.style.cssText = 'position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;background:#7c3aed;color:#fff;padding:12px 18px;border-radius:14px;font:600 14px Inter,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3);cursor:pointer;max-width:90vw;text-align:center';
+    d.onclick = function(){ location.reload(); };
+    document.body.appendChild(d);
+    setTimeout(function(){ d.remove(); }, 15000);
   });
 }
 </script>
