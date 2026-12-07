@@ -250,7 +250,7 @@ const VITALICIO_ATE = () => Date.now() + 99*365*DIA;
 // Regras do banco. ADMIN_UID é trocado pelo código do dono na hora de copiar.
 // - Cada pessoa só lê/grava a conta em que tem acesso (grupos/{codigo}/acesso/{uid}).
 // - Plano e validade só o dono muda (o app não consegue se dar Pro sozinho).
-// - Conta nova nasce "vitalicio" (o app não tem mais assinatura), só com login de e-mail (não pelo login automático).
+// - Conta nova só nasce como "trial" de até 32 dias (o app dá 30), e só com login de e-mail (não pelo login automático).
 // - Quem já usava o app entra pelo login automático (anônimo) ligado ao código que tinha no aparelho.
 const REGRAS = `{
   "rules": {
@@ -276,7 +276,7 @@ const REGRAS = `{
           }
         },
         "info": {
-          ".write": "auth != null && auth.provider !== 'anonymous' && !data.exists() && (newData.child('plano').val() === 'vitalicio' || (newData.child('plano').val() === 'trial' && newData.child('validoAte').isNumber() && newData.child('validoAte').val() <= now + 691200000))",
+          ".write": "auth != null && auth.provider !== 'anonymous' && !data.exists() && newData.child('plano').val() === 'trial' && newData.child('validoAte').isNumber() && newData.child('validoAte').val() <= now + 2764800000",
           "$campo": {
             ".write": "auth != null && $campo !== 'plano' && $campo !== 'validoAte' && root.child('grupos').child($code).child('acesso').child(auth.uid).exists()"
           }
@@ -397,10 +397,14 @@ function abrirPainel(){
 })();
 
 // ── leitura das contas ──────────────────────────────────────────────
+// Contas criadas antes da cobrança (06/12/2026) são grátis para sempre (o app trata igual).
+const CONTAS_ANTIGAS_ATE = 1796608971000;
 function statusDe(g){
   const v = g?.info?.validoAte || 0, p = g?.info?.plano, agora = Date.now();
   const dias = Math.ceil((v-agora)/DIA);
   if(p === 'vitalicio') return { tipo:'vitalicio', txt:'Vitalício', cls:'t-roxo', paga:true };
+  const criado = g?.info?.criado;
+  if(!criado || criado < CONTAS_ANTIGAS_ATE) return { tipo:'vitalicio', txt:'Antiga · grátis', cls:'t-roxo', paga:true };
   if(!p && !v)          return { tipo:'sem-plano', txt:'Sem plano', cls:'t-cinza', paga:false };
   if(v <= agora)        return { tipo: p==='free'?'free':'vencido', txt: p==='free'?'Grátis':`Venceu ${haQuanto(v)}`, cls: p==='free'?'t-cinza':'t-vermelho', paga:false };
   if(p === 'trial')     return { tipo:'trial', txt:`Teste · ${dias}d`, cls:'t-azul', paga:false };
@@ -578,14 +582,14 @@ async function gravarPlano(cod, plano, validoAte, msg){
 }
 window.renovar = function(cod, dias){
   const atual = _grupos[cod]?.info?.validoAte || 0;
-  gravarPlano(cod, 'pro', Math.max(atual, Date.now()) + dias*DIA, `+${dias} dias de Pro ✓`);
+  gravarPlano(cod, 'pro', Math.max(atual, Date.now()) + dias*DIA, dias>=365 ? `+1 ano liberado ✓` : `+${dias} dias liberados ✓`);
 }
 window.darVitalicio = function(cod){
   if(!confirm(`Dar Pro VITALÍCIO (grátis pra sempre) para ${tituloDe(_grupos[cod])}?`)) return;
   gravarPlano(cod, 'vitalicio', VITALICIO_ATE(), 'Agora é vitalício 👑');
 }
 window.voltarGratis = function(cod){
-  if(!confirm(`Tirar o Pro de ${tituloDe(_grupos[cod])}?\n\nA conta continua funcionando no plano grátis (com limite).`)) return;
+  if(!confirm(`Tirar o Pro de ${tituloDe(_grupos[cod])}?\n\nSem plano pago, a pessoa continua vendo os números, mas não consegue lançar.`)) return;
   gravarPlano(cod, 'free', 0, 'Conta voltou para o grátis');
 }
 window.definirValidade = function(cod){

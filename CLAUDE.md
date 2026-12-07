@@ -24,8 +24,7 @@ Repositório: walisonws/financas. Fazer push na `main` publica no GitHub Pages (
 - **Conta nova só com e-mail e senha** (as regras barram `auth.provider === 'anonymous'` criando `info`).
 - Provedores ligados no Firebase: E-mail/senha e Anônimo. O projeto abre na conta Google `/u/0/` do Chrome.
 - **Regras do banco**: o texto fica em `admin.html` (`REGRAS`, com `ADMIN_UID`). O dono copia pelo painel e cola no
-  Firebase. Plano/validade só o dono muda; conta nova nasce `vitalicio` (regras antigas: só `trial` de até 8 dias — o app
-  tenta `vitalicio` e, se o banco recusar, grava `trial`). Se mudar onde o app grava,
+  Firebase. Plano/validade só o dono muda; conta nova só nasce `trial` de até 32 dias. Se mudar onde o app grava,
   conferir se as regras deixam.
 - Painel (`admin.html`): login do dono, clientes, **duplicadas** (mesmo nome de pessoa) e **paradas** (sem uso e sem pagar).
   Último uso = `info.ultimoAcesso` (o app grava 1x por dia) ou o lançamento mais novo.
@@ -77,12 +76,17 @@ Limite de pessoas por conta (próximo passo combinado). E-mail de boas-vindas co
 Tudo publicado (app mais rápido, sem assinatura, saldo inicial, ícones PNG). Regras novas já estão no Firebase
 (o projeto abre na conta Google `/u/0/` do Chrome). Próximo, combinado para o dia seguinte: **cobrança pelo
 Mercado Pago** — etapa 1: tela no fim do teste com link do MP + liberar pelo painel; etapa 2: webhook liberando
-sozinho (fora do app; chave secreta nunca no `index.html`). Falta o dono decidir: preço, dias de teste, o que fazer
-com quem já usa, e se o app bloqueia tudo ou só lançar quando o teste acaba. Depois: limite de pessoas por conta.
+sozinho (fora do app; chave secreta nunca no `index.html`). Decidido em 06/12/2026: **só plano anual**, **30 dias de teste** para conta nova,
+**quem já usa continua vitalício de graça**, e sem pagar o app **deixa ver mas não lançar**. Falta: valor do anual e link do MP. Depois: limite de pessoas por conta.
 Adiados: e-mail de boas-vindas com visual próprio.
 
-## Sem assinatura (dez/2026)
-O app não tem mais trial, limite grátis nem tela "Vire Pro": `isPro()` sempre `true`. Não recriar banner/modal de plano.
+## Assinatura (desde 06/12/2026)
+- Conta nova: **30 dias de teste** (`plano:'trial'`). Depois, só **plano anual**, pago pelo link do Mercado Pago;
+  o dono libera no painel (botão **+1 ano**). Sem pagar: **vê tudo, mas não lança** (`abrirModal`/`confirmarFixo` abrem `abrirAssinar`).
+- **Contas criadas antes de 06/12/2026 são grátis para sempre**: `CONTAS_ANTIGAS_ATE` (no app e no painel) — sem `criado` também conta como antiga.
+- No topo de `index.html`: `PRECO_ANUAL` e `LINK_MERCADO_PAGO` (vazios até o dono mandar). Sem link, o botão vira "Assinar pelo WhatsApp".
+- Aviso na home (`renderAvisoPlano`): teste nos últimos 7 dias, plano pago nos últimos 15, e vermelho quando venceu.
+- Regras: conta nova só nasce `trial` de até 32 dias.
 Ícones: `favicon.ico`, `icon-180.png` (iPhone), `icon-192/512.png` (any) e `icon-maskable-192/512.png` (maskable),
 todos com o desenho do `icon.svg` (coroa dourada). "Em caixa" agora se chama **Saldo inicial do mês**.
 Convite de instalar só aparece depois de 20s de uso ou do primeiro lançamento.

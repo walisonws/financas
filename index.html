@@ -78,8 +78,24 @@ let _cofreMovs = [];       // histórico do cofrinho: quem guardou/tirou (grupos
 let _cofreVerTodas = false;
 let mesAtivoIdx  = now.getMonth();
 
-// Sem assinatura: tudo liberado para todo mundo.
-function isPro(){ return true; }
+// ── ASSINATURA (decidido em 06/12/2026) ─────────────────────────────────────
+// Conta nova: 30 dias de teste. Depois, só o plano ANUAL, pago pelo link do Mercado Pago;
+// o dono confere o pagamento e libera no painel (+1 ano). Sem pagar: vê tudo, mas não lança.
+// Quem já usava o app antes disso continua de graça para sempre.
+const TESTE_DIAS = 30;
+const PRECO_ANUAL = '';          // ← o valor do ano, ex.: 'R$ 99,00' (o dono ainda vai decidir)
+const LINK_MERCADO_PAGO = '';    // ← link de pagamento do Mercado Pago (Cobrar → Link de pagamento)
+const WHATSAPP_DONO = '5585991053816';
+const CONTAS_ANTIGAS_ATE = 1796608971000; // contas criadas antes disso: grátis para sempre
+const DIA_MS = 86400000;
+function contaAntiga(){ const c = _info && _info.criado; return !c || c < CONTAS_ANTIGAS_ATE; }
+function isPro(){
+  const i = _info || {};
+  if(i.plano === 'vitalicio' || !i.plano) return true;
+  if(contaAntiga()) return true;
+  return (i.validoAte || 0) > Date.now();
+}
+function diasDePlano(){ return Math.ceil((((_info && _info.validoAte) || 0) - Date.now()) / DIA_MS); }
 let mesAtivoYear = now.getFullYear();
 
 // ── UTILS ──────────────────────────────────────────────────────────────────
@@ -609,15 +625,9 @@ window.selecionarModo = function(modo){
   document.getElementById('btn-entrar-grupo').textContent = codigo ? 'Entrar na minha conta' : 'Entrar no grupo';
 }
 
-// Cria uma conta nova (solo ou grupo). Sem assinatura: já nasce vitalícia.
+// Cria uma conta nova (solo ou grupo) com 30 dias de teste grátis.
 async function criarConta(code, modo, nome){
-  try{
-    await set(ref(db,`grupos/${code}/info`),{modo, criado:Date.now(), plano:'vitalicio', validoAte:Date.now()+99*365*86400000});
-  }catch(e){
-    // Regras antigas do banco (antes do dono colar as novas) só aceitam 'trial'.
-    // Tanto faz: o app libera tudo para todo mundo.
-    await set(ref(db,`grupos/${code}/info`),{modo, criado:Date.now(), plano:'trial', validoAte:Date.now()+7*86400000});
-  }
+  await set(ref(db,`grupos/${code}/info`),{modo, criado:Date.now(), plano:'trial', validoAte:Date.now()+TESTE_DIAS*DIA_MS});
   await vincularConta(code, 'p1', nome, modo);
   await set(ref(db,`grupos/${code}/membros/p1`),{nome, cor:'#d4af37', ts:Date.now()});
   enviarBoasVindas();
@@ -822,6 +832,7 @@ function escutarDados(){
     } else {
       _info = v;
     }
+    renderAvisoPlano();
     if(typeof renderMeu === 'function' && document.getElementById('sec-meu')?.classList.contains('active')) renderMeu();
   }, err=>{
     // Sem permissão: a conta foi apagada ou o acesso foi tirado no painel.
@@ -1155,6 +1166,7 @@ function renderMeu(){
     // Verifica notificações de vencimento após 2s (dá tempo do usuário ver o app)
     setTimeout(()=>{ if(isPro()) solicitarNotificacoes().then(ok=>{ if(ok) verificarNotificacoesBills(); }); }, 2000);
   }
+  renderAvisoPlano();
   const target = membroAtivo || meuPerfil;
   const isTodos = target === 'todos';
   const membro = isTodos ? {id:'todos', nome:'Todos', cor:'#7c3aed'} : membros.find(m=>m.id===target);
@@ -2556,6 +2568,7 @@ let _modalCatExpandido = false; // grade de categorias aberta?
 let _catTocadaManual = false;   // usuário escolheu categoria na mão neste lançamento?
 
 window.abrirModal = function(tipo, editKey){
+  if(!editKey && !isPro()){ abrirAssinar('lancar'); return; } // teste acabou: vê, mas não lança
   _modalTipo = tipo;
   _modalCat = 'Alimentação';
   _modalEditKey = editKey || null;
@@ -3285,6 +3298,7 @@ window._pickEmoji = function(e){
 window.fecharEmoji = function(){ _emojiCb = null; _fecharOverlay('modal-emoji'); };
 
 window.confirmarFixo = async function(){
+  if(!_editFixoKey && !isPro()){ abrirAssinar('lancar'); return; }
   const nome = document.getElementById('modal-fixo-nome').value.trim();
   const val  = parseFloat(document.getElementById('modal-fixo-valor').value);
   const dia  = parseInt(document.getElementById('modal-fixo-dia').value) || null;
@@ -4231,6 +4245,46 @@ function maybeMostrarWelcome(){
     }, 600);
   }
 }
+
+// ── AVISO E TELA DE ASSINAR ────────────────────────────────────────────────
+function renderAvisoPlano(){
+  const el = document.getElementById('aviso-plano');
+  if(!el) return;
+  const i = _info || {}, dias = diasDePlano();
+  let txt = '', cls = '', btn = 'Assinar';
+  if(i.plano==='vitalicio' || !i.plano || contaAntiga()){ el.style.display='none'; return; }
+  if(!isPro()){ cls='fim'; txt = i.plano==='trial'
+      ? '🔒 <b>Seu teste grátis acabou.</b> Seus números continuam aqui; para lançar, assine.'
+      : '🔒 <b>Seu plano venceu.</b> Seus números continuam aqui; para lançar, renove.';
+    if(i.plano!=='trial') btn='Renovar'; }
+  else if(i.plano==='trial' && dias <= 7) txt = `🎁 Seu teste grátis acaba em <b>${dias} dia${dias===1?'':'s'}</b>`;
+  else if(i.plano==='pro' && dias <= 15){ txt = `📅 Seu plano vence em <b>${dias} dia${dias===1?'':'s'}</b>`; btn='Renovar'; }
+  if(!txt){ el.style.display='none'; return; }
+  el.innerHTML = `<div class="aviso-plano ${cls}"><span>${txt}</span><button onclick="abrirAssinar('aviso')">${btn}</button></div>`;
+  el.style.display = 'block';
+}
+window.abrirAssinar = function(motivo){
+  const fim = !isPro();
+  document.getElementById('ass-titulo').textContent = motivo==='lancar'
+    ? ((_info||{}).plano==='trial' ? 'Seu teste grátis acabou' : 'Seu plano venceu')
+    : 'Assine o Grana Pro';
+  document.getElementById('ass-sub').innerHTML = (fim ? 'Seus lançamentos estão todos guardados e você continua vendo tudo. ' : '')
+    + `Para continuar lançando, assine o plano de 1 ano${PRECO_ANUAL ? ` por <b>${PRECO_ANUAL}</b>` : ''}.`;
+  document.getElementById('ass-codigo').textContent = grupoCode || '';
+  const zap = `https://wa.me/${WHATSAPP_DONO}?text=` + encodeURIComponent(
+    `Oi! ${LINK_MERCADO_PAGO ? 'Paguei' : 'Quero assinar'} o Grana Pro (1 ano).\nNome: ${meuNome||'-'}\nCódigo: ${grupoCode||'-'}`);
+  const pagar = document.getElementById('ass-pagar');
+  pagar.style.display = LINK_MERCADO_PAGO ? 'block' : 'none';
+  pagar.href = LINK_MERCADO_PAGO || '#';
+  const z = document.getElementById('ass-zap');
+  z.href = zap;
+  z.textContent = LINK_MERCADO_PAGO ? '✅ Já paguei — avisar no WhatsApp' : '💬 Assinar pelo WhatsApp';
+  document.getElementById('modal-assinar').classList.add('show');
+}
+window.fecharAssinar = function(){ _fecharOverlay('modal-assinar'); };
+window.copiarCodigoAssinar = async function(){
+  try{ await navigator.clipboard.writeText(grupoCode||''); showToast('Código copiado!'); }catch(e){ showToast('Código: '+(grupoCode||'')); }
+};
 
 window.compartilharResumo = async function(){
   const p = _resumoPeriodo;
@@ -5564,6 +5618,10 @@ html[data-theme="light"] .pd-card{box-shadow:0 1px 2px rgba(20,22,39,.04)}
 .pd-fechar{width:100%;margin-top:10px;border:none;border-radius:12px;padding:13px;font:700 15px 'Inter',sans-serif;color:#fff;background:var(--pri-grad);cursor:pointer}
 .pd-fechar span{font-weight:500;opacity:.8;font-size:12px;margin-left:4px;text-decoration:underline}
 .pd-fechar.feito{background:var(--green-bg);color:var(--in)}
+.aviso-plano{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin-bottom:10px;border-radius:12px;font-size:13px;color:var(--text2);background:var(--surface2);border:1px solid var(--border);line-height:1.4}
+.aviso-plano b{color:var(--text1)}
+.aviso-plano.fim{background:var(--red-bg);border-color:rgba(229,72,77,.3)}
+.aviso-plano button{background:var(--pri-grad);color:#fff;border:none;border-radius:9px;padding:8px 12px;font:700 12px 'Inter',sans-serif;cursor:pointer;white-space:nowrap;flex-shrink:0}
 .pd-fechar.feito.neg{background:var(--red-bg);color:var(--red)}
 .pd-box.mal .pd-bar i{background:var(--red)}
 .pd-fechar.pulsa{animation:pdPulsa 1.6s ease-in-out infinite}
@@ -5827,6 +5885,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
       </div>
 
       <!-- SALDO HERO -->
+      <div id="aviso-plano" style="display:none"></div>
       <div class="saldo-hero">
         <div class="saldo-label" id="saldo-label">Seu saldo do mês</div>
         <div class="saldo-valor" id="meu-saldo">R$ 0</div>
@@ -6591,31 +6650,33 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 
     <div style="background:linear-gradient(135deg,rgba(34,197,94,0.12),rgba(34,197,94,0.04));border:1px solid rgba(34,197,94,0.3);border-radius:14px;padding:16px;margin-bottom:14px;text-align:center">
       <div style="font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:var(--green);margin-bottom:4px;font-weight:700">🎁 Você ganhou</div>
-      <div style="font-size:26px;font-weight:800;color:var(--text1);letter-spacing:-0.5px">7 dias Pro grátis</div>
-      <div style="font-size:12px;color:var(--text2);margin-top:4px">Tudo liberado pra você explorar</div>
-    </div>
-
-    <div style="background:var(--surface2);border-radius:12px;padding:14px;margin-bottom:14px">
-      <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--text3);margin-bottom:10px;font-weight:700">Após o trial você escolhe:</div>
-
-      <div style="display:flex;gap:10px;align-items:flex-start;padding:6px 0">
-        <div style="font-size:20px">📱</div>
-        <div style="flex:1">
-          <div style="font-size:13px;font-weight:700;color:var(--text1)">Plano Free <span style="font-size:11px;color:var(--text3);font-weight:500">· para sempre</span></div>
-          <div style="font-size:12px;color:var(--text2);line-height:1.4;margin-top:2px">40 lançamentos/mês · saldo · básico</div>
-        </div>
-      </div>
-
-      <div style="display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--border);margin-top:6px;padding-top:10px">
-        <div style="font-size:20px">👑</div>
-        <div style="flex:1">
-          <div style="font-size:13px;font-weight:700;color:var(--gold)">Plano Pro <span style="font-size:11px;color:var(--text3);font-weight:500">· R$ 9,90/mês</span></div>
-          <div style="font-size:12px;color:var(--text2);line-height:1.4;margin-top:2px">Tudo ilimitado · contas fixas · histórico · família · alertas</div>
-        </div>
-      </div>
+      <div style="font-size:26px;font-weight:800;color:var(--text1);letter-spacing:-0.5px">30 dias grátis</div>
+      <div style="font-size:12px;color:var(--text2);margin-top:4px">Tudo liberado pra você explorar. Depois, é só assinar o plano de 1 ano.</div>
     </div>
 
     <button class="modal-btn modal-btn-confirm in" style="width:100%" onclick="fecharWelcome()">Começar a usar →</button>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════
+     MODAL ASSINAR (fim do teste / renovar)
+════════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-assinar" onclick="if(event.target===this)fecharAssinar()">
+  <div class="modal-card">
+    <div class="modal-handle"></div>
+    <div style="text-align:center;padding:8px 0 4px">
+      <div style="font-size:44px">👑</div>
+      <div id="ass-titulo" style="font-size:20px;font-weight:800;color:var(--gold);margin-top:6px">Assine o Grana Pro</div>
+      <div id="ass-sub" style="font-size:13px;color:var(--text2);margin-top:6px;line-height:1.5"></div>
+    </div>
+    <div onclick="copiarCodigoAssinar()" style="background:var(--surface2);border-radius:12px;padding:12px;margin:14px 0;text-align:center;cursor:pointer">
+      <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--text3)">Código da sua conta (toque para copiar)</div>
+      <div id="ass-codigo" style="font-size:20px;font-weight:800;letter-spacing:2px;color:var(--text1);margin-top:4px"></div>
+      <div style="font-size:11px;color:var(--text3);margin-top:4px">Mande junto com o comprovante, para liberarmos a sua conta</div>
+    </div>
+    <a id="ass-pagar" href="#" target="_blank" rel="noopener" class="modal-btn modal-btn-confirm in" style="text-decoration:none;display:block;text-align:center;background:#009ee3">💳 Pagar com Mercado Pago</a>
+    <a id="ass-zap" href="#" target="_blank" rel="noopener" class="modal-btn modal-btn-cancel" style="text-decoration:none;display:block;text-align:center;margin-top:8px">✅ Já paguei — avisar no WhatsApp</a>
+    <button class="modal-btn modal-btn-cancel" onclick="fecharAssinar()" style="margin-top:8px;width:100%">Agora não</button>
   </div>
 </div>
 
