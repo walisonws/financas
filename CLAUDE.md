@@ -77,7 +77,7 @@ Tudo publicado (app mais rápido, sem assinatura, saldo inicial, ícones PNG). R
 (o projeto abre na conta Google `/u/0/` do Chrome). Próximo, combinado para o dia seguinte: **cobrança pelo
 Mercado Pago** — etapa 1: tela no fim do teste com link do MP + liberar pelo painel; etapa 2: webhook liberando
 sozinho (fora do app; chave secreta nunca no `index.html`). Decidido em 06/12/2026: **só plano anual**, **30 dias de teste** para conta nova,
-**quem já usa continua vitalício de graça**, e sem pagar o app **deixa ver mas não lançar**. Falta: valor do anual e link do MP. Depois: limite de pessoas por conta.
+**quem já usa continua vitalício de graça**, e sem pagar o app **deixa ver mas não lançar**. Valor: **R$ 67,00 por ano**. Falta: link do MP. Depois: limite de pessoas por conta.
 Adiados: e-mail de boas-vindas com visual próprio.
 
 ## Assinatura (desde 06/12/2026)
