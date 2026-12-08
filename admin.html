@@ -4,7 +4,8 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <meta name="robots" content="noindex,nofollow"/>
-<title>Grana Pro · Admin</title>
+<title>Provifin · Admin</title>
+<link rel="icon" href="favicon.ico" sizes="any"/>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
 <style>
 :root{
@@ -142,7 +143,7 @@ a{color:var(--gold);}
 <div class="centro hide" id="tela-login">
   <div class="caixa">
     <div class="logo">👑</div>
-    <div class="titulo">Painel Grana Pro</div>
+    <div class="titulo">Painel Provifin</div>
     <div class="sub" id="login-sub">Entre com o seu e-mail e senha de administrador.</div>
     <div class="lbl">E-mail</div>
     <input class="inp" id="email" type="email" autocomplete="email"/>
@@ -179,7 +180,7 @@ a{color:var(--gold);}
 <div class="hide" id="tela-painel">
   <div class="topo">
     <div class="topo-in">
-      <h1>👑 Painel Grana Pro<small id="topo-email"></small></h1>
+      <h1>Painel Provifin<small id="topo-email"></small></h1>
       <button class="topo-btn" onclick="sair()">Sair</button>
     </div>
   </div>
@@ -473,7 +474,7 @@ const FILTROS = [
 ];
 
 function cartao(c, opts={}){
-  const zap = encodeURIComponent(`Olá ${c.nomes[0]||''}! Sobre seu Grana Pro (código ${c.cod})...`);
+  const zap = encodeURIComponent(`Olá ${c.nomes[0]||''}! Sobre seu Provifin (código ${c.cod})...`);
   const emails = c.emails.map(u=>esc(u.email)).filter(Boolean).join(', ');
   return `
   <div class="conta ${opts.parada?'parada':''}">
@@ -643,7 +644,7 @@ function desenharModal(){
   const acesso = g?.acesso || {};
   const validade = g?.info?.validoAte || 0;
   const dataIso = validade && c.st.tipo!=='vitalicio' ? new Date(validade).toISOString().slice(0,10) : '';
-  const zap = encodeURIComponent(`Olá ${c.nomes[0]||''}! Sobre seu Grana Pro (código ${cod})...`);
+  const zap = encodeURIComponent(`Olá ${c.nomes[0]||''}! Sobre seu Provifin (código ${cod})...`);
   $('modal-c').innerHTML = `
     <div class="m-h">
       <div class="c-av">${c.modo==='solo'?'👤':'👫'}</div>

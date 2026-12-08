@@ -3,36 +3,36 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
-<meta name="theme-color" content="#4f46e5"/>
+<meta name="theme-color" content="#241745"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
-<meta name="apple-mobile-web-app-title" content="Grana Pro"/>
+<meta name="apple-mobile-web-app-title" content="Provifin"/>
 <link rel="manifest" href="manifest.json"/>
 <link rel="icon" href="favicon.ico" sizes="any"/>
 <link rel="icon" type="image/svg+xml" href="icon.svg"/>
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png"/>
 <!-- Preview do link (WhatsApp, Instagram, Facebook, X) -->
-<meta name="description" content="Grana Pro: controle financeiro pra quem ganha por dia. Meta do dia, contas fixas, parcelas e cofrinho — sozinho ou em casal."/>
+<meta name="description" content="Provifin — finanças com propósito. Controle financeiro pra quem ganha por dia. Meta do dia, contas fixas, parcelas e cofrinho — sozinho ou em casal."/>
 <meta property="og:type" content="website"/>
 <meta property="og:locale" content="pt_BR"/>
-<meta property="og:site_name" content="Grana Pro"/>
-<meta property="og:title" content="Grana Pro - Controle financeiro pra quem ganha por dia"/>
+<meta property="og:site_name" content="Provifin"/>
+<meta property="og:title" content="Provifin - Controle financeiro pra quem ganha por dia"/>
 <meta property="og:description" content="Saiba quanto pode gastar hoje, quando fica livre das parcelas e quanto sobra no mês. Sozinho ou em casal. Teste grátis."/>
 <meta property="og:url" content="https://walisonws.github.io/financas/"/>
-<meta property="og:image" content="https://walisonws.github.io/financas/og-image.png"/>
+<meta property="og:image" content="https://walisonws.github.io/financas/og-image.png?v=provifin"/>
 <meta property="og:image:type" content="image/png"/>
 <meta property="og:image:width" content="1200"/>
 <meta property="og:image:height" content="630"/>
-<meta property="og:image:alt" content="Grana Pro - coroa dourada sobre fundo roxo"/>
+<meta property="og:image:alt" content="Provifin — finanças com propósito"/>
 <meta name="twitter:card" content="summary_large_image"/>
-<meta name="twitter:title" content="Grana Pro - Controle financeiro pra quem ganha por dia"/>
+<meta name="twitter:title" content="Provifin - Controle financeiro pra quem ganha por dia"/>
 <meta name="twitter:description" content="Saiba quanto pode gastar hoje, quando fica livre das parcelas e quanto sobra no mês. Sozinho ou em casal. Teste grátis."/>
-<meta name="twitter:image" content="https://walisonws.github.io/financas/og-image.png"/>
-<script>try{var _t=localStorage.getItem('granapro_tema');if(_t!=='escuro')document.documentElement.setAttribute('data-theme','light');var _m=document.querySelector('meta[name=theme-color]');if(_m)_m.setAttribute('content',_t==='escuro'?'#1e1438':'#4f46e5');}catch(e){}</script>
+<meta name="twitter:image" content="https://walisonws.github.io/financas/og-image.png?v=provifin"/>
+<script>try{var _t=localStorage.getItem('granapro_tema');if(_t!=='escuro')document.documentElement.setAttribute('data-theme','light');var _m=document.querySelector('meta[name=theme-color]');if(_m)_m.setAttribute('content',_t==='escuro'?'#170c2c':'#241745');}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet"/>
-<title>Grana Pro — Controle Financeiro</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet"/>
+<title>Provifin — Finanças com propósito</title>
 <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
@@ -547,7 +547,7 @@ window.abrirLogin = function(modo){
   document.getElementById('btn-esqueci').style.display = modo==='entrar' ? 'block' : 'none';
   if(modo==='migrar'){
     t.textContent = 'Proteja sua conta';
-    sub.innerHTML = 'Agora o Grana Pro tem senha. Crie seu e-mail e senha <b>uma vez só</b>. Seus lançamentos continuam todos aqui.';
+    sub.innerHTML = 'Agora o Provifin tem senha. Crie seu e-mail e senha <b>uma vez só</b>. Seus lançamentos continuam todos aqui.';
     btn.textContent = 'Criar senha e continuar';
     troca.innerHTML = 'Já criou sua senha em outro aparelho?<a onclick="abrirLogin(\'entrar\')">Entrar</a>';
   } else if(modo==='criar'){
@@ -2713,7 +2713,7 @@ window.setTema = function(t){
   else document.documentElement.removeAttribute('data-theme');
   try{ localStorage.setItem('granapro_tema', t==='claro'?'claro':'escuro'); }catch(e){}
   const mc = document.querySelector('meta[name="theme-color"]');
-  if(mc) mc.setAttribute('content', t==='claro' ? '#4f46e5' : '#1e1438');
+  if(mc) mc.setAttribute('content', t==='claro' ? '#241745' : '#170c2c');
   _syncTemaUI();
   if(typeof renderTudo==='function') renderTudo();
 };
@@ -3759,7 +3759,7 @@ window.exportarPlanilha = async function(){
   try{
     const file = new File([blob], arquivo, { type:'text/csv' });
     if(navigator.canShare && navigator.canShare({ files:[file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)){
-      await navigator.share({ files:[file], title:`Grana Pro — ${getMesAtivo()}` });
+      await navigator.share({ files:[file], title:`Provifin — ${getMesAtivo()}` });
       return;
     }
   }catch(e){ if(e && e.name==='AbortError') return; }
@@ -4267,12 +4267,12 @@ window.abrirAssinar = function(motivo){
   const fim = !isPro();
   document.getElementById('ass-titulo').textContent = motivo==='lancar'
     ? ((_info||{}).plano==='trial' ? 'Seu teste grátis acabou' : 'Seu plano venceu')
-    : 'Assine o Grana Pro';
+    : 'Assine o Provifin';
   document.getElementById('ass-sub').innerHTML = (fim ? 'Seus lançamentos estão todos guardados e você continua vendo tudo. ' : '')
     + `Para continuar lançando, assine o plano de 1 ano${PRECO_ANUAL ? ` por <b>${PRECO_ANUAL}</b>` : ''}.`;
   document.getElementById('ass-codigo').textContent = grupoCode || '';
   const zap = `https://wa.me/${WHATSAPP_DONO}?text=` + encodeURIComponent(
-    `Oi! ${LINK_MERCADO_PAGO ? 'Paguei' : 'Quero assinar'} o Grana Pro (1 ano).\nNome: ${meuNome||'-'}\nCódigo: ${grupoCode||'-'}`);
+    `Oi! ${LINK_MERCADO_PAGO ? 'Paguei' : 'Quero assinar'} o Provifin (1 ano).\nNome: ${meuNome||'-'}\nCódigo: ${grupoCode||'-'}`);
   const pagar = document.getElementById('ass-pagar');
   pagar.style.display = LINK_MERCADO_PAGO ? 'block' : 'none';
   pagar.href = LINK_MERCADO_PAGO || '#';
@@ -4304,7 +4304,7 @@ window.compartilharResumo = async function(){
   const saldo = caixaMes + tG - tD - tF;
 
   const texto = [
-    `📊 *Grana Pro — ${periodoLabel}*`,
+    `📊 *Provifin — ${periodoLabel}*`,
     `👤 ${meuNome}`,
     ``,
     `💰 Recebi: ${fmt(tG)} (${ganhos.length})`,
@@ -4314,16 +4314,16 @@ window.compartilharResumo = async function(){
   ].join('\n');
 
   if(navigator.share){
-    try{ await navigator.share({title:'Grana Pro — '+periodoLabel, text:texto}); return; }catch(e){}
+    try{ await navigator.share({title:'Provifin — '+periodoLabel, text:texto}); return; }catch(e){}
   }
   try{ await navigator.clipboard.writeText(texto); showToast('Resumo copiado!'); }
   catch(e){ showToast('Não foi possível compartilhar','error'); }
 }
 
 window.compartilharCodigoTexto = async function(codigo){
-  const texto = `Meu código do Grana Pro: *${codigo}*\nAcesse: https://walisonws.github.io/financas/`;
+  const texto = `Meu código do Provifin: *${codigo}*\nAcesse: https://walisonws.github.io/financas/`;
   if(navigator.share){
-    try{ await navigator.share({title:'Grana Pro', text:texto}); return; }catch(e){}
+    try{ await navigator.share({title:'Provifin', text:texto}); return; }catch(e){}
   }
   try{ await navigator.clipboard.writeText(codigo); showToast('Código copiado!'); }
   catch(e){ showToast('Código: '+codigo); }
@@ -4565,7 +4565,7 @@ function verificarNotificacoesBills(){
 
   const nomes = proximas.map(f=>`${f.nome} (dia ${f.dia})`).join(', ');
   try {
-    new Notification('⚠️ Grana Pro — Contas a vencer', {
+    new Notification('⚠️ Provifin — Contas a vencer', {
       body: nomes,
       icon: '/financas/icon.svg'
     });
@@ -4597,52 +4597,56 @@ init();
 /* Tema ESCURO: preto com roxo. (as variáveis --gold* são a cor de destaque do
    app — o nome ficou da primeira versão dourada; hoje o destaque é roxo) */
 :root{
-  --bg:#0b0b12;
-  --surface:#15151f;
-  --surface2:#1d1d2a;
-  --surface3:#282837;
-  --border:rgba(255,255,255,0.07);
-  --border2:rgba(255,255,255,0.14);
-  --text:#f4f4f8;
-  --text2:#a1a1b5;
-  --text3:#66667c;
-  --text1:#f4f4f8;
+  /* Provifin — cores da marca (tiradas da logo): noite #170C2C · ameixa #241745 · violeta #301B60
+     · lavanda #B7A5F1 · ouro #E3C13C · gelo #F6F4FF. Fontes: Quicksand (marca/títulos) e Inter (números/texto). */
+  --noite:#170c2c; --ameixa:#241745; --violeta:#301b60; --lavanda:#b7a5f1; --ouro:#e3c13c; --gelo:#f6f4ff;
+  --fonte-marca:'Quicksand','Inter',sans-serif;
+  --bg:#170c2c;
+  --surface:#211539;
+  --surface2:#2a1c48;
+  --surface3:#352557;
+  --border:rgba(183,165,241,0.10);
+  --border2:rgba(183,165,241,0.20);
+  --text:#f6f4ff;
+  --text2:#a99bd0;
+  --text3:#6f6294;
+  --text1:#f6f4ff;
   --green:#34d399;
   --green-bg:rgba(52,211,153,0.12);
   --in:#34d399;
   --red:#f87171;
   --red-bg:rgba(248,113,113,0.12);
-  --gold:#a78bfa;
-  --gold-light:#c4b5fd;
-  --gold-dark:#7c3aed;
-  --gold-bg:rgba(139,92,246,0.14);
-  --gold-border:rgba(139,92,246,0.38);
+  --gold:#b7a5f1;
+  --gold-light:#d4c9fa;
+  --gold-dark:#7356ec;
+  --gold-bg:rgba(183,165,241,0.14);
+  --gold-border:rgba(183,165,241,0.36);
   --orange:#fb923c;
   --radius:16px;
   --radius-sm:10px;
-  --pri-grad:linear-gradient(135deg,#6d28d9 0%,#7c3aed 100%);
-  --hero-grad:linear-gradient(135deg,#3b1d8f 0%,#5b21b6 100%);
-  --hero-card:linear-gradient(160deg,#5b3df0 0%,#6d28d9 100%);
+  --pri-grad:linear-gradient(135deg,#4e30c4 0%,#7356ec 100%);
+  --hero-grad:radial-gradient(circle at 92% -20%,#3a2378 0 34%,transparent 35%),linear-gradient(160deg,#241745 0%,#2b1a55 100%);
+  --hero-card:linear-gradient(160deg,#4a2fb0 0%,#6b4be0 100%);
   --header-bg:var(--hero-grad);
-  --nav-bg:rgba(17,17,26,0.94);
+  --nav-bg:rgba(23,12,44,0.94);
   --sombra:0 14px 30px -14px rgba(0,0,0,0.7);
 }
 
-/* Tema CLARO: branco com roxo (padrão) */
+/* Tema CLARO (padrão): gelo com a noite e o violeta da marca */
 html[data-theme="light"]{
-  --bg:#f3f4f8; --surface:#ffffff; --surface2:#f0f1f6; --surface3:#e6e8f0;
-  --border:rgba(20,22,39,0.08); --border2:rgba(20,22,39,0.15);
-  --text:#141627; --text2:#6b6f85; --text3:#a2a5b8; --text1:#141627;
+  --bg:#f4f2fa; --surface:#ffffff; --surface2:#efebfa; --surface3:#e4def5;
+  --border:rgba(23,12,44,0.08); --border2:rgba(23,12,44,0.15);
+  --text:#170c2c; --text2:#6a5f86; --text3:#a69cc0; --text1:#170c2c;
   --green:#0f9d6e; --green-bg:rgba(15,157,110,0.10); --in:#0f9d6e;
   --red:#e5484d; --red-bg:rgba(229,72,77,0.10);
-  --gold:#4f46e5; --gold-light:#7c3aed; --gold-dark:#4338ca;
-  --gold-bg:#eef0ff; --gold-border:rgba(79,70,229,0.30);
+  --gold:#5b3fd9; --gold-light:#7356ec; --gold-dark:#43289f;
+  --gold-bg:#eee9fd; --gold-border:rgba(91,63,217,0.30);
   --orange:#d9730d;
-  --pri-grad:linear-gradient(135deg,#4f46e5 0%,#7c3aed 100%);
-  --hero-grad:linear-gradient(135deg,#4f46e5 0%,#7c3aed 100%);
-  --hero-card:linear-gradient(160deg,#5b50f0 0%,#6d3df0 100%);
+  --pri-grad:linear-gradient(135deg,#4e30c4 0%,#7356ec 100%);
+  --hero-grad:radial-gradient(circle at 92% -20%,#3a2378 0 34%,transparent 35%),linear-gradient(160deg,#241745 0%,#2b1a55 100%);
+  --hero-card:linear-gradient(160deg,#4a2fb0 0%,#6b4be0 100%);
   --header-bg:var(--hero-grad); --nav-bg:rgba(255,255,255,0.96);
-  --sombra:0 14px 30px -12px rgba(79,70,229,0.55);
+  --sombra:0 14px 30px -12px rgba(74,47,176,0.45);
 }
 
 .tema-pill{flex:1;padding:10px;border-radius:12px;background:var(--surface2);border:1px solid var(--border);color:var(--text2);font-size:14px;font-weight:600;cursor:pointer}
@@ -4708,11 +4712,10 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 /* ── BOAS VINDAS ── */
 #tela-boas-vindas{align-items:center;justify-content:center;padding:40px 24px;background:var(--bg);}
 .bv-logo-wrap{margin-bottom:28px;display:flex;flex-direction:column;align-items:center;gap:14px;}
-.bv-crown{font-size:52px;filter:drop-shadow(0 0 18px rgba(124,58,237,0.5));}
+.bv-icone{width:84px;height:84px;filter:drop-shadow(0 10px 24px rgba(48,27,96,0.45));}
+.bv-tagline{font-family:var(--fonte-marca);font-size:12px;font-weight:600;letter-spacing:3px;text-transform:uppercase;color:var(--gold);margin-top:-6px;}
 .bv-titulo{
-  font-family:'Inter',sans-serif;font-size:36px;font-weight:800;letter-spacing:-1px;
-  background:linear-gradient(135deg,#a78bfa 0%,#7c3aed 55%,#4f46e5 100%);
-  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  font-family:var(--fonte-marca);font-size:40px;font-weight:700;letter-spacing:-0.5px;line-height:1;color:var(--text);
 }
 .bv-sub{font-size:15px;color:var(--text2);margin-bottom:48px;text-align:center;line-height:1.6;}
 .modo-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;max-width:340px;}
@@ -4734,7 +4737,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 #tela-login .inp{margin-bottom:14px;}
 .login-troca{font-size:13px;color:var(--text2);text-align:center;margin-top:10px;max-width:340px;}
 .login-troca a{color:var(--gold);font-weight:700;cursor:pointer;text-decoration:underline;margin-left:4px;}
-.cad-titulo{font-family:'Inter',sans-serif;font-size:24px;font-weight:800;margin-bottom:6px;color:var(--text);}
+.cad-titulo{font-family:var(--fonte-marca);font-size:25px;font-weight:700;margin-bottom:6px;color:var(--text);}
 .cad-sub{font-size:14px;color:var(--text2);margin-bottom:32px;text-align:center;}
 .cad-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;width:100%;max-width:360px;margin-bottom:12px;}
 .cad-label{font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:8px;}
@@ -5273,7 +5276,8 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 #instalar-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));
   width:calc(100% - 24px);max-width:456px;z-index:150;align-items:center;gap:10px;padding:10px 10px 10px 12px;
   background:var(--surface);border:1px solid var(--gold-border);border-radius:16px;box-shadow:0 12px 30px -10px rgba(0,0,0,.45)}
-#instalar-banner .inst-ic{width:38px;height:38px;border-radius:11px;background:var(--pri-grad);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+#instalar-banner .inst-ic{width:38px;height:38px;border-radius:11px;overflow:hidden;flex-shrink:0}
+#instalar-banner .inst-ic img{width:100%;height:100%;display:block}
 #instalar-banner .inst-txt{flex:1;min-width:0;line-height:1.25}
 #instalar-banner .inst-txt b{display:block;font-size:13px;color:var(--text)}
 #instalar-banner .inst-txt span{font-size:11px;color:var(--text2)}
@@ -5295,7 +5299,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
   width:40px;height:4px;background:var(--surface3);border-radius:3px;
   margin:0 auto 14px;
 }
-.modal-titulo{font-size:20px;font-weight:800;letter-spacing:-0.4px;margin-bottom:4px;}
+.modal-titulo{font-family:var(--fonte-marca);font-size:21px;font-weight:700;letter-spacing:-0.2px;margin-bottom:4px;}
 .modal-titulo.in{color:var(--gold);}
 .modal-titulo.out{color:var(--red);}
 .modal-sub{font-size:13px;color:var(--text2);margin-bottom:18px;}
@@ -5526,7 +5530,8 @@ body{-webkit-font-smoothing:antialiased}
 .app-header{display:block;position:relative;background:var(--header-bg);color:#fff;padding:max(44px,env(safe-area-inset-top)) 18px 16px;border-bottom:none;border-radius:0 0 26px 26px}
 .hdr-top{display:flex;justify-content:space-between;align-items:center}
 .hdr-ola{font-size:13px;color:rgba(255,255,255,.8);font-weight:500}
-.app-logo{font-size:24px;font-weight:800;letter-spacing:-.5px;background:none;-webkit-text-fill-color:#fff;color:#fff}
+.app-logo{font-family:var(--fonte-marca);font-size:24px;font-weight:700;letter-spacing:-.2px;background:none;-webkit-text-fill-color:#fff;color:#fff;display:flex;align-items:center;gap:8px}
+.app-logo img{width:28px;height:28px;border-radius:8px;box-shadow:0 0 0 1px rgba(183,165,241,.25)}
 .header-right{gap:10px}
 .code-badge{width:38px;height:38px;background:rgba(255,255,255,.18);color:#fff;font-size:17px}
 .code-badge:hover{background:rgba(255,255,255,.28);color:#fff}
@@ -5731,10 +5736,11 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 ════════════════════════════════════════════════════════ -->
 <div class="screen" id="tela-boas-vindas">
   <div class="bv-logo-wrap">
-    <div class="bv-crown">👑</div>
-    <div class="bv-titulo">Grana Pro</div>
+    <img class="bv-icone" src="icon.svg" alt=""/>
+    <div class="bv-titulo">Provifin</div>
+    <div class="bv-tagline">Finanças com propósito</div>
   </div>
-  <div class="bv-sub">Controle financeiro premium<br>pra você ou pra vocês</div>
+  <div class="bv-sub">Controle financeiro pra quem ganha por dia,<br>sozinho ou a dois</div>
   <div class="modo-grid">
     <div class="modo-card" onclick="selecionarModo('solo')">
       <div class="modo-icon">👤</div>
@@ -5756,8 +5762,9 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 ════════════════════════════════════════════════════════ -->
 <div class="screen" id="tela-login">
   <div class="bv-logo-wrap">
-    <div class="bv-crown">👑</div>
-    <div class="bv-titulo">Grana Pro</div>
+    <img class="bv-icone" src="icon.svg" alt=""/>
+    <div class="bv-titulo">Provifin</div>
+    <div class="bv-tagline">Finanças com propósito</div>
   </div>
   <div class="cad-titulo" id="login-titulo">Entrar</div>
   <div class="cad-sub" id="login-sub">Entre com seu e-mail e senha.</div>
@@ -5841,12 +5848,12 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 <div class="screen" id="app">
   <div id="app-content">
 
-    <!-- Header fixo com nome do app (sempre "Grana Pro") -->
+    <!-- Header fixo com a marca (sempre "Provifin") -->
     <div class="app-header">
       <div class="hdr-top">
         <div>
           <div class="hdr-ola" id="hdr-ola">Olá</div>
-          <div class="app-logo">Grana Pro</div>
+          <div class="app-logo"><img src="icon.svg" alt=""/>Provifin</div>
         </div>
         <div class="header-right">
           <div class="sync-dot" title="Sincronizado"></div>
@@ -6642,7 +6649,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
     <div class="modal-handle"></div>
     <div style="text-align:center;padding:8px 0">
       <div style="font-size:54px;margin-bottom:4px">🎉</div>
-      <div style="font-size:22px;font-weight:800;color:var(--gold);margin-bottom:6px">Bem-vindo ao Grana Pro!</div>
+      <div style="font-size:22px;font-weight:800;color:var(--gold);margin-bottom:6px">Bem-vindo ao Provifin!</div>
       <div style="font-size:13px;color:var(--text2);line-height:1.5;margin-bottom:18px">
         Seu controle financeiro premium na palma da mão
       </div>
@@ -6665,8 +6672,8 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
   <div class="modal-card">
     <div class="modal-handle"></div>
     <div style="text-align:center;padding:8px 0 4px">
-      <div style="font-size:44px">👑</div>
-      <div id="ass-titulo" style="font-size:20px;font-weight:800;color:var(--gold);margin-top:6px">Assine o Grana Pro</div>
+      <img src="icon.svg" alt="" style="width:64px;height:64px;border-radius:16px"/>
+      <div id="ass-titulo" style="font-size:20px;font-weight:800;color:var(--gold);margin-top:6px">Assine o Provifin</div>
       <div id="ass-sub" style="font-size:13px;color:var(--text2);margin-top:6px;line-height:1.5"></div>
     </div>
     <div onclick="copiarCodigoAssinar()" style="background:var(--surface2);border-radius:12px;padding:12px;margin:14px 0;text-align:center;cursor:pointer">
@@ -6714,9 +6721,9 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
      INSTALAR APP (Android/Chrome: botão; iPhone: instruções)
 ════════════════════════════════════════════════════════ -->
 <div id="instalar-banner" style="display:none">
-  <div class="inst-ic">👑</div>
+  <div class="inst-ic"><img src="icon.svg" alt=""/></div>
   <div class="inst-txt">
-    <b>Instale o Grana Pro</b>
+    <b>Instale o Provifin</b>
     <span id="inst-sub">Abre mais rápido, direto da tela do celular</span>
   </div>
   <button class="inst-btn" id="inst-btn" onclick="instalarApp()">Instalar app</button>
@@ -6729,7 +6736,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
     <ol class="inst-passos">
       <li>No Safari, toque em <b>Compartilhar</b> <span class="inst-share">⬆️</span> (na barra de baixo)</li>
       <li>Role e toque em <b>Adicionar à Tela de Início</b> ➕</li>
-      <li>Toque em <b>Adicionar</b>. Pronto, o Grana Pro fica na sua tela como um app!</li>
+      <li>Toque em <b>Adicionar</b>. Pronto, o Provifin fica na sua tela como um app!</li>
     </ol>
     <div style="font-size:12px;color:var(--text3);margin:4px 0 12px">Só funciona pelo <b>Safari</b>. Se abriu o link pelo WhatsApp ou Instagram, toque em "Abrir no Safari" primeiro.</div>
     <button class="btn-fechar" style="color:var(--text);background:var(--surface2);border:1px solid var(--border)" onclick="document.getElementById('modal-ios').classList.remove('show')">Entendi</button>
@@ -6790,7 +6797,7 @@ if('serviceWorker' in navigator){
     var d = document.createElement('div');
     d.id = 'aviso-versao';
     d.textContent = '✨ Nova versão do app — toque para atualizar';
-    d.style.cssText = 'position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;background:#7c3aed;color:#fff;padding:12px 18px;border-radius:14px;font:600 14px Inter,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3);cursor:pointer;max-width:90vw;text-align:center';
+    d.style.cssText = 'position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;background:#4e30c4;color:#fff;padding:12px 18px;border-radius:14px;font:600 14px Inter,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3);cursor:pointer;max-width:90vw;text-align:center';
     d.onclick = function(){ location.reload(); };
     document.body.appendChild(d);
     setTimeout(function(){ d.remove(); }, 15000);

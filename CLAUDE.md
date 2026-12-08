@@ -1,6 +1,6 @@
-# Grana Pro — anotações do projeto
+# Provifin (antes "Grana Pro") — anotações do projeto
 
-App de finanças do casal (PWA). Site: https://walisonws.github.io/financas/
+App de finanças do casal (PWA). Nome desde 07/12/2026: **Provifin — Finanças com propósito**. Site: https://walisonws.github.io/financas/
 Repositório: walisonws/financas. Fazer push na `main` publica no GitHub Pages (leva ~1 min).
 
 ## Estrutura
@@ -15,6 +15,14 @@ Repositório: walisonws/financas. Fazer push na `main` publica no GitHub Pages (
 - `docs/` — designs e planos antigos.
 - `.github/workflows/acordar-banco-studio.yml` — **não é do Grana Pro**: só hospeda o despertador do
   banco do site Studio Lady's (projeto separado, anotações em `Documents\StudioLadys`). Não mexer ao trabalhar no app.
+
+## Marca Provifin (desde 07/12/2026)
+- Logo oficial do dono: `marca/provifin-logo-original.jpg`. Ícone redesenhado em vetor: `icon.svg` (o "P" com a moeda);
+  PNGs/ICO saem dele (renderizados pelo Chrome headless). `og-image.png` = a logo oficial sobre o fundo noite.
+- Cores (variáveis no topo do CSS): noite `#170C2C`, ameixa `#241745`, violeta `#301B60`, lavanda `#B7A5F1`,
+  ouro `#E3C13C` (só a moeda/detalhes), gelo `#F6F4FF`. Botões: `#4E30C4 → #7356EC`. Topo do app escuro nos dois temas.
+- Fontes: **Quicksand** (nome, títulos, `--fonte-marca`) e **Inter** (números e texto).
+- Chaves do aparelho continuam `grana_*`/`granapro_tema` (não trocar: perderia o login e o tema de quem já usa).
 
 ## Login e segurança (desde dez/2026)
 - Cada pessoa entra com **e-mail e senha** (Firebase Auth). `usuarios/{uid}` = `{grupo, perfil, nome, modo, email}`.
