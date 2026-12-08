@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Provifin — Guia da marca</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet"/>
+<style>
+  :root{--noite:#170C2C;--ameixa:#241745;--violeta:#301B60;--lavanda:#B7A5F1;--ouro:#E3C13C;--gelo:#F6F4FF;--botao:linear-gradient(135deg,#4E30C4,#7356EC)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--gelo);color:var(--noite);font:400 16px/1.6 Inter,sans-serif;-webkit-font-smoothing:antialiased}
+  .marca{font-family:Quicksand,Inter,sans-serif}
+  header{background:radial-gradient(circle at 90% -10%,#3a2378 0 30%,transparent 31%),linear-gradient(160deg,var(--ameixa),#2b1a55);color:var(--gelo);padding:72px 24px 64px;text-align:center}
+  header img{width:120px;height:120px;filter:drop-shadow(0 18px 36px rgba(0,0,0,.4))}
+  header h1{font:700 64px/1 Quicksand,sans-serif;margin-top:20px}
+  header p{font:600 14px Quicksand,sans-serif;letter-spacing:4px;text-transform:uppercase;color:var(--lavanda);margin-top:12px}
+  main{max-width:960px;margin:0 auto;padding:48px 24px 80px}
+  section{margin-bottom:56px}
+  h2{font:700 30px Quicksand,sans-serif;margin-bottom:6px}
+  .sub{color:#6A5F86;margin-bottom:22px}
+  .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+  .cor{border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 1px 2px rgba(23,12,44,.06)}
+  .cor div{height:96px}
+  .cor p{padding:10px 14px;font-size:13px;color:#6A5F86}
+  .cor b{display:block;color:var(--noite);font-size:15px}
+  .card{background:#fff;border-radius:20px;padding:24px;box-shadow:0 1px 2px rgba(23,12,44,.06)}
+  .duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+  .logo-original{width:100%;border-radius:20px;display:block}
+  .icones{display:flex;gap:22px;align-items:flex-end;flex-wrap:wrap}
+  .icones figure{text-align:center;font-size:13px;color:#6A5F86}
+  .icones img{display:block;margin:0 auto 8px}
+  .fonte-a{font:700 56px/1 Quicksand,sans-serif}
+  .fonte-b{font:600 40px/1.1 Inter,sans-serif;letter-spacing:-.02em}
+  ul.regras{list-style:none;display:grid;gap:10px}
+  ul.regras li{background:#fff;border-radius:14px;padding:14px 18px;box-shadow:0 1px 2px rgba(23,12,44,.06)}
+  ul.regras li span{font-weight:700;margin-right:6px}
+  .sim{color:#0f9d6e}.nao{color:#e5484d}
+  .botao{display:inline-block;background:var(--botao);color:#fff;font-weight:700;border-radius:14px;padding:14px 26px}
+  .escuro{background:var(--noite);color:var(--gelo)}
+  .escuro .sub{color:var(--lavanda)}
+  .mini{display:flex;align-items:center;gap:12px;font:700 28px Quicksand,sans-serif}
+  .mini img{width:44px;height:44px;border-radius:12px}
+  code{font-size:13px;background:#efebfa;padding:2px 6px;border-radius:6px}
+</style>
+</head>
+<body>
+<header>
+  <img src="../icon.svg" alt="Ícone do Provifin"/>
+  <h1>Provifin</h1>
+  <p>Finanças com propósito</p>
+</header>
+<main>
+
+<section>
+  <h2>A logo</h2>
+  <p class="sub">A original, como foi criada. O ícone é o "P" com a moeda dourada guardada dentro: o dinheiro que fica.</p>
+  <img class="logo-original" src="provifin-logo-original.jpg" alt="Logo Provifin"/>
+</section>
+
+<section>
+  <h2>O ícone</h2>
+  <p class="sub">Redesenhado em vetor (<code>icon.svg</code>), fica nítido em qualquer tamanho. Os PNGs do app saem dele.</p>
+  <div class="card icones">
+    <figure><img src="../icon-512.png" width="128" height="128" alt=""/>App (any)</figure>
+    <figure><img src="../icon-maskable-512.png" width="128" height="128" style="border-radius:50%" alt=""/>Android (maskable)</figure>
+    <figure><img src="../icon-180.png" width="96" height="96" style="border-radius:22px" alt=""/>iPhone</figure>
+    <figure><img src="../icon-192.png" width="48" height="48" alt=""/>Pequeno</figure>
+    <figure><img src="../icon-192.png" width="24" height="24" alt=""/>Favicon</figure>
+  </div>
+</section>
+
+<section>
+  <h2>Cores</h2>
+  <p class="sub">Todas tiradas da logo. O ouro é só para a moeda e para destaques de dinheiro (como "30 dias grátis"), nunca para texto longo.</p>
+  <div class="grade">
+    <div class="cor"><div style="background:#170C2C"></div><p><b>Noite</b>#170C2C · fundo</p></div>
+    <div class="cor"><div style="background:#241745"></div><p><b>Ameixa</b>#241745 · topo e cartões escuros</p></div>
+    <div class="cor"><div style="background:#301B60"></div><p><b>Violeta</b>#301B60 · o círculo da logo</p></div>
+    <div class="cor"><div style="background:#B7A5F1"></div><p><b>Lavanda</b>#B7A5F1 · frase e detalhes</p></div>
+    <div class="cor"><div style="background:#E3C13C"></div><p><b>Ouro</b>#E3C13C · a moeda</p></div>
+    <div class="cor"><div style="background:#F6F4FF;border-bottom:1px solid #e4def5"></div><p><b>Gelo</b>#F6F4FF · texto no escuro</p></div>
+    <div class="cor"><div style="background:linear-gradient(135deg,#4E30C4,#7356EC)"></div><p><b>Botão</b>#4E30C4 → #7356EC</p></div>
+    <div class="cor"><div style="background:#34D399"></div><p><b>Entrou</b>#34D399 · dinheiro entrando</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Fontes</h2>
+  <p class="sub">Duas, cada uma com o seu papel. As duas são gratuitas (Google Fonts).</p>
+  <div class="duas">
+    <div class="card"><div class="fonte-a">Provifin</div><p class="sub" style="margin:14px 0 0"><b>Quicksand</b>: o nome, títulos e a frase da marca. Arredondada como a logo.</p></div>
+    <div class="card"><div class="fonte-b">R$ 1.508,00</div><p class="sub" style="margin:14px 0 0"><b>Inter</b>: números, textos e botões. Lê bem em tela pequena.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>A frase</h2>
+  <p class="sub">"Finanças com propósito" acompanha o nome. Em maiúsculas espaçadas, na cor lavanda, só junto da logo; no resto, escrita normal.</p>
+  <div class="duas">
+    <div class="card escuro" style="text-align:center;padding:36px">
+      <div class="mini" style="justify-content:center"><img src="../icon.svg" alt=""/>Provifin</div>
+      <p style="font:600 12px Quicksand,sans-serif;letter-spacing:3px;text-transform:uppercase;color:#B7A5F1;margin-top:10px">Finanças com propósito</p>
+    </div>
+    <div class="card" style="text-align:center;padding:36px">
+      <div class="mini" style="justify-content:center"><img src="../icon.svg" alt=""/>Provifin</div>
+      <p style="font:600 12px Quicksand,sans-serif;letter-spacing:3px;text-transform:uppercase;color:#5B3FD9;margin-top:10px">Finanças com propósito</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Como falar</h2>
+  <p class="sub">Para quem ganha por dia (barbeiro, designer, manicure, motorista), sozinho ou a dois. Direto, simples, de igual para igual.</p>
+  <ul class="regras">
+    <li><span class="sim">Sim:</span>"Quanto dá pra gastar hoje?" · "Sobrou no mês" · "30 dias grátis"</li>
+    <li><span class="nao">Não:</span>termos de banco ("fluxo de caixa", "rentabilidade"), promessa de ficar rico.</li>
+    <li><span class="sim">Sim:</span>números de verdade e o resultado em destaque (verde quando entra, vermelho quando falta).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Cuidados com a logo</h2>
+  <ul class="regras">
+    <li><span class="sim">Sim:</span>sobre o fundo noite ou gelo, com espaço livre em volta do tamanho do "P".</li>
+    <li><span class="nao">Não:</span>mudar as cores do ícone, esticar, girar, pôr sombra colorida ou trocar a moeda de cor.</li>
+    <li><span class="nao">Não:</span>escrever "Provifin" em outra fonte que não a Quicksand quando for o nome da marca.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Botão e chamada</h2>
+  <div class="card" style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+    <span class="botao">Começar grátis</span>
+    <span style="font:600 28px Inter,sans-serif;color:#C9A21E">30 dias grátis</span>
+  </div>
+</section>
+
+<section>
+  <h2>Onde já está aplicada</h2>
+  <ul class="regras">
+    <li>App (<code>index.html</code>): nome, ícone, cores nos temas claro e escuro, fontes, telas de entrada e de assinatura.</li>
+    <li>Painel (<code>admin.html</code>), ícones do celular, favicon e a imagem do link no WhatsApp (<code>og-image.png</code>).</li>
+    <li>Vídeo de Reels: <code>video/entrega/Provifin-reels.mp4</code>.</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>
