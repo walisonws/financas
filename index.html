@@ -6794,6 +6794,14 @@ if('serviceWorker' in navigator){
   // Chegou versão nova do app: oferece atualizar com um toque.
   navigator.serviceWorker.addEventListener('message', function(e){
     if(!e.data || e.data.tipo !== 'nova-versao' || document.getElementById('aviso-versao')) return;
+    // Chegou logo ao abrir (antes de a pessoa começar a usar): atualiza sozinho, sem perguntar.
+    var abertoHa = performance.now();
+    var modalAberto = document.querySelector('.modal-overlay.show');
+    if(abertoHa < 8000 && !modalAberto && !sessionStorage.getItem('provifin_auto_atualizou')){
+      sessionStorage.setItem('provifin_auto_atualizou', '1');
+      location.reload();
+      return;
+    }
     var d = document.createElement('div');
     d.id = 'aviso-versao';
     d.textContent = '✨ Nova versão do app — toque para atualizar';
