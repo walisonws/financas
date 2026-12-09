@@ -1222,7 +1222,10 @@ function renderMeu(){
     const idxAnt = mesAtivoIdx === 0 ? 11 : mesAtivoIdx - 1;
     const yearAnt = mesAtivoIdx === 0 ? mesAtivoYear - 1 : mesAtivoYear;
     const mesAntLabel = MESES[idxAnt] + ' ' + yearAnt;
-    const histAnt = (_dados.historico||[]).find(h=>h.mes===mesAntLabel);
+    const pidsAlvo = isTodos ? (membros.length ? membros.map(m=>m.id) : [meuPerfil]) : [membro.id];
+    const vivo = resumoDoMes(mesAntLabel, pidsAlvo);
+    // Sem lançamentos daquele mês: usa o arquivo antigo (só existe para o casal todo)
+    const histAnt = vivo.n > 0 ? vivo : (isTodos ? (_dados.historico||[]).find(h=>h.mes===mesAntLabel) : undefined);
     if(histAnt !== undefined){
       const diff = saldo - histAnt.saldo;
       const mesNome = MESES[idxAnt];
@@ -3981,11 +3984,49 @@ let _historicoTabAtiva = 'evolucao';
 let _historicoPeriodo = 'mes';
 let _historicoTipo = 'todas';
 
+// ── RESUMO DE QUALQUER MÊS, SEMPRE ATUALIZADO ──────────────────────────────
+// Calcula direto dos lançamentos (o que fica salvo de verdade, mês a mês). Antes o Histórico
+// e a comparação com o mês passado só existiam se alguém tocasse em "Arquivar mês", e o
+// arquivo virava uma foto parada (não mudava se corrigisse um lançamento depois).
+function resumoDoMes(mesLabel, pids){
+  const alvo = pids || (membros.length ? membros.map(m=>m.id) : [meuPerfil]);
+  const ok = x => (x.mes||getML())===mesLabel && !_pendingDeletes.has(x._key) && alvo.includes(x.pid);
+  const ganhos = (_dados.ganhos||[]).filter(ok);
+  const gastos = (_dados.gastos||[]).filter(ok);
+  const fixos  = (_dados.fixos||[]).filter(ok);
+  const pagos  = fixos.filter(f=>f.pago===true);
+  const soma = arr => arr.reduce((a,b)=>a+(b.valor||0),0);
+  const tG = soma(ganhos), tGD = soma(gastos), tF = soma(pagos);
+  const slug = mesSlugDe(mesLabel);
+  const tCaixa = alvo.reduce((a,pid)=>a+getCaixa(pid, slug),0);
+  const categorias = {};
+  gastos.forEach(g=>{ const c=g.cat||'Outros'; categorias[c]=(categorias[c]||0)+(g.valor||0); });
+  pagos.forEach(f=>{ const c=f.cat||'Outros'; categorias[c]=(categorias[c]||0)+(f.valor||0); });
+  return { mes:mesLabel, totalGanho:tG, totalGastoDiario:tGD, totalFixo:tF, totalCaixa:tCaixa,
+           totalGasto:tGD+tF, saldo:tCaixa+tG-tGD-tF, categorias,
+           n: ganhos.length + gastos.length + fixos.length };
+}
+// Todos os meses com lançamento (até o mês de hoje) + os arquivados antigos que não têm mais lançamentos.
+let _histCards = [];
+function cardsHistorico(){
+  const hoje = mesParaIndice(getML());
+  const meses = new Set();
+  ['ganhos','gastos','fixos'].forEach(k=>(_dados[k]||[]).forEach(x=>{
+    const m = x.mes||getML(); const i = mesParaIndice(m);
+    if(i >= 0 && i <= hoje && !_pendingDeletes.has(x._key)) meses.add(m);
+  }));
+  const arquivados = (_dados.historico||[]).filter(h=>!_pendingDeletes.has(h._key));
+  const cards = [...meses].map(m=>({ ...resumoDoMes(m), _slug:mesSlugDe(m), aoVivo:true, atual: mesParaIndice(m)===hoje }));
+  arquivados.forEach(h=>{ if(!meses.has(h.mes)) cards.push({ ...h, _slug:mesSlugDe(h.mes), aoVivo:false, atual:false }); });
+  cards.sort((a,b)=>mesParaIndice(b.mes)-mesParaIndice(a.mes));
+  return cards;
+}
+
 function renderHistorico(){
-  const hist  = (_dados.historico||[]).filter(h=>!_pendingDeletes.has(h._key)); // esconde os pendentes de remoção (Desfazer)
+  const hist = _histCards = cardsHistorico();
   const listEl= document.getElementById('hist-lista');
   if(hist.length===0){
-    listEl.innerHTML='<div class="empty" style="padding:24px 0">Nenhum mês fechado ainda.</div>';
+    listEl.innerHTML='<div class="empty" style="padding:24px 0">Ainda não há meses com lançamentos.</div>';
     return;
   }
   mkBar('chart-hist', hist.map(h=>h.mes).reverse(),[
@@ -3997,8 +4038,8 @@ function renderHistorico(){
   const escapar = s => String(s).replace(/'/g,"\\'");
   listEl.innerHTML = hist.map(h=>`
     <div class="hist-card" style="position:relative">
-      <button class="hist-del" onclick="delHistorico('${h._key}','${escapar(h.mes)}')">×</button>
-      <div class="hist-mes">${h.mes}</div>
+      ${h.aoVivo ? '' : `<button class="hist-del" onclick="delHistorico('${h._key}','${escapar(h.mes)}')">×</button>`}
+      <div class="hist-mes">${h.mes}${h.atual ? ' <small style="color:var(--text3);font-weight:500">· em andamento</small>' : ''}</div>
       ${(typeof h.totalCaixa === 'number') ? `<div class="hist-row"><span>Saldo inicial do mês</span><span style="color:var(--green)">${fmt(h.totalCaixa)}</span></div>` : ''}
       <div class="hist-row"><span>Renda total</span><span style="color:var(--in);font-weight:600">${fmt(h.totalGanho)}</span></div>
       <div class="hist-row"><span>Gastos diários</span><span style="color:var(--red)">${fmt(h.totalGastoDiario||0)}</span></div>
@@ -4007,8 +4048,8 @@ function renderHistorico(){
       <div class="hist-row hist-row-saldo"><span>Saldo final</span>
         <span style="color:${h.saldo>=0?'var(--green)':'var(--red)'}; font-weight:700; font-size:17px">${fmtSigned(h.saldo)}</span>
       </div>
-      <button class="hist-detalhe-btn" onclick="toggleHistDetalhe('${escapar(h._key)}')" style="width:100%;margin-top:10px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--gold);font-size:13px;font-weight:600;padding:10px;cursor:pointer;font-family:'Inter',sans-serif">📊 Ver gastos por categoria</button>
-      <div id="hist-pizza-${escapar(h._key)}" style="display:none;margin-top:8px"></div>
+      <button class="hist-detalhe-btn" onclick="toggleHistDetalhe('${h._slug}')" style="width:100%;margin-top:10px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--gold);font-size:13px;font-weight:600;padding:10px;cursor:pointer;font-family:'Inter',sans-serif">📊 Ver gastos por categoria</button>
+      <div id="hist-pizza-${h._slug}" style="display:none;margin-top:8px"></div>
     </div>`).join('');
 }
 
@@ -4016,10 +4057,10 @@ window.toggleHistDetalhe = function(key){
   const cont = document.getElementById('hist-pizza-'+key);
   if(!cont) return;
   if(cont.style.display !== 'none'){ cont.style.display='none'; cont.innerHTML=''; return; }
-  const h = (_dados.historico||[]).find(x=>x._key===key);
+  const h = _histCards.find(x=>x._slug===key);
   const cats = h && h.categorias ? h.categorias : null;
   if(!cats || Object.keys(cats).length===0){
-    cont.innerHTML = `<div class="empty" style="padding:14px 0;font-size:13px">Sem detalhe por categoria pra este mês. Os próximos meses fechados já vão mostrar o gráfico aqui. 😉</div>`;
+    cont.innerHTML = `<div class="empty" style="padding:14px 0;font-size:13px">Sem gastos com categoria neste mês.</div>`;
   } else {
     const arr = Object.entries(cats).map(([cat,valor])=>({cat, valor}));
     renderPizzaChart('hist-pizza-'+key, arr, []);
@@ -4174,10 +4215,10 @@ window.fecharMes = async function(){
   // apague o card do mês no Histórico primeiro.
   const jaTem = (_dados.historico||[]).find(h=>h.mes===mesLabel);
   if(jaTem){
-    showToast('Esse mês já foi arquivado. Pra refazer, apague o card dele no Histórico primeiro.','error');
+    showToast('Esse mês já foi fechado e o saldo já passou para o mês seguinte.','error');
     return;
   }
-  if(!confirm(`Arquivar "${mesLabel}"? Salva o resumo no Histórico e passa o saldo final pro mês seguinte. Nada é apagado — você continua vendo tudo deste mês.`)) return;
+  if(!confirm(`Fechar "${mesLabel}"? O saldo final de cada um vira o saldo inicial do mês seguinte. Nada é apagado, e o Histórico já mostra este mês sozinho.`)) return;
 
   const ganhos = filtrarMes(_dados.ganhos);
   const gastos = filtrarMes(_dados.gastos);
@@ -4218,7 +4259,7 @@ window.fecharMes = async function(){
     }
   }
 
-  showToast('Mês arquivado! Resumo salvo no Histórico.');
+  showToast('Mês fechado! O saldo passou para o mês seguinte.');
 }
 
 window.delHistorico = function(key, mes){
@@ -6091,7 +6132,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
         <div id="rs-limites"></div>
         <div id="rs-dias-semana"></div>
 
-        <button class="btn-fechar" id="rs-btn-fechar" onclick="fecharMes()">💾 Arquivar mês no histórico</button>
+        <button class="btn-fechar" id="rs-btn-fechar" onclick="fecharMes()">💾 Fechar mês e passar o saldo</button>
         <button class="btn-fechar" style="background:var(--surface2);color:var(--text2);margin-top:6px" onclick="compartilharResumo()">📤 Compartilhar resumo</button>
       </div>
 
@@ -6133,7 +6174,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
         <div id="rg-limites"></div>
         <div id="rg-dias-semana"></div>
 
-        <button class="btn-fechar" onclick="fecharMes()">💾 Arquivar mês no histórico</button>
+        <button class="btn-fechar" onclick="fecharMes()">💾 Fechar mês e passar o saldo</button>
       </div>
 
       <!-- Um botão só, para os dois modos (antes havia um em cada). "Sair da conta" fica nas Configurações. -->

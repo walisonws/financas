@@ -67,6 +67,10 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   mês passado x este mês, próximas compras que acabam. Comemora por ~2 meses depois da última parcela.
 - **Reservas** (Início, `renderReservas`): 🛟 reserva de emergência e 💵 dinheiro em espécie, cada pessoa a sua.
   Ao fechar o dia, o "guardar X%" pergunta o destino (reserva, espécie ou o cofrinho, se houver) e lembra a escolha.
+- **Histórico sempre atualizado** (desde 09/12/2026): `resumoDoMes`/`cardsHistorico` calculam cada mês direto dos
+  lançamentos (todo mês com lançamento aparece sozinho; corrigir um lançamento antigo muda o card). `historico/` (arquivo)
+  só vale para mês sem lançamentos. A comparação "a mais/menos que Novembro" da home também é ao vivo.
+  O botão "Fechar mês e passar o saldo" (`fecharMes`) agora serve só para levar o saldo final ao mês seguinte.
 - **Gastinhos que somam**: mesma descrição 4x+ no mês, média ≤ R$ 80, total ≥ R$ 60; aviso ao lançar.
 
 ## Decisões do casal (não refazer)
