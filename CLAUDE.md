@@ -84,7 +84,11 @@ Lembrete do DAS do MEI, melhor dia de compra no cartão, ordem para quitar dívi
 Limite de pessoas por conta (próximo passo combinado). E-mail de boas-vindas com visual próprio: o Firebase
 **não deixa editar o texto** dos e-mails (só idioma, já em português) — precisaria de EmailJS ou SMTP próprio.
 
-## Onde paramos (05/12/2026, noite)
+## Onde paramos (atualizado 09/12/2026)
+Tudo publicado (marca Provifin, cobrança anual, atualização sozinha, Histórico ao vivo). Falta: o dono mandar o link
+do Mercado Pago (pôr em `LINK_MERCADO_PAGO`) e confirmar o Histórico com os dados reais.
+
+### Antes (05/12/2026, noite)
 Tudo publicado (app mais rápido, sem assinatura, saldo inicial, ícones PNG). Regras novas já estão no Firebase
 (o projeto abre na conta Google `/u/0/` do Chrome). Próximo, combinado para o dia seguinte: **cobrança pelo
 Mercado Pago** — etapa 1: tela no fim do teste com link do MP + liberar pelo painel; etapa 2: webhook liberando
