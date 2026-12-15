@@ -123,6 +123,70 @@ function formatarDataTx(t){
   }
   return t.data || '';
 }
+// ── LISTA SEPARADA POR DIA ─────────────────────────────────────────────────
+// tx: itens com _tipo 'in'|'out' e ts. item(t) devolve o HTML de uma linha.
+const DIAS_SEMANA_LONGO = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+function inicioDoDia(ts){ const d=new Date(ts); return new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(); }
+function rotuloDia(ini){
+  const hoje0 = inicioDoDia(Date.now());
+  const d = new Date(ini);
+  const dm = String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');
+  if(ini===hoje0) return 'Hoje · '+dm;
+  if(ini===inicioDoDia(hoje0-43200000)) return 'Ontem · '+dm;
+  return DIAS_SEMANA_LONGO[d.getDay()]+' · '+dm;
+}
+function htmlPorDia(tx, item){
+  const grupos = new Map();
+  tx.forEach(t=>{
+    const k = t.ts ? inicioDoDia(t.ts) : 0;
+    if(!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(t);
+  });
+  return [...grupos.keys()].sort((a,b)=>b-a).map(k=>{
+    const itens = grupos.get(k).sort((a,b)=>(b.ts||0)-(a.ts||0));
+    const tIn  = itens.filter(t=>t._tipo==='in').reduce((a,b)=>a+(b.valor||0),0);
+    const tOut = itens.filter(t=>t._tipo==='out').reduce((a,b)=>a+(b.valor||0),0);
+    const totais = [
+      tIn  ? `<span style="color:var(--green);font-weight:700">+${fmt(tIn)}</span>` : '',
+      tOut ? `<span style="color:var(--red);font-weight:700">−${fmt(tOut)}</span>` : ''
+    ].filter(Boolean).join(' <span style="color:var(--text3)">·</span> ');
+    return `<div class="dia-group">
+      <div class="dia-header"><span style="font-weight:700;color:var(--text1)">${k ? rotuloDia(k) : 'Sem data'}</span><span>${totais}</span></div>
+      ${itens.map(item).join('')}
+    </div>`;
+  }).join('');
+}
+// Faixa com os últimos 7 dias: quanto entrou e saiu em cada um.
+function htmlFaixaSemana(tx){
+  const hoje0 = inicioDoDia(Date.now());
+  const letras = ['D','S','T','Q','Q','S','S'];
+  const dias = [];
+  for(let i=6;i>=0;i--){
+    const ini = inicioDoDia(hoje0 - i*86400000 + 43200000);
+    const doDia = tx.filter(t=>t.ts && inicioDoDia(t.ts)===ini);
+    const tIn  = doDia.filter(t=>t._tipo==='in').reduce((a,b)=>a+(b.valor||0),0);
+    const tOut = doDia.filter(t=>t._tipo==='out').reduce((a,b)=>a+(b.valor||0),0);
+    dias.push({ini,tIn,tOut});
+  }
+  const max = Math.max(1, ...dias.map(d=>Math.max(d.tIn,d.tOut)));
+  const somaIn = dias.reduce((a,d)=>a+d.tIn,0), somaOut = dias.reduce((a,d)=>a+d.tOut,0);
+  const curto = v => v>=1000 ? (v/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil' : Math.round(v).toLocaleString('pt-BR');
+  return `<div class="card semana-faixa">
+    <div class="card-title" style="display:flex;justify-content:space-between;align-items:center">📅 Últimos 7 dias
+      <span style="font-size:12px;font-weight:600"><span style="color:var(--green)">+${fmt(somaIn)}</span> · <span style="color:var(--red)">−${fmt(somaOut)}</span></span></div>
+    <div class="sf-dias">${dias.map(d=>{
+      const dt = new Date(d.ini), hoje = d.ini===hoje0;
+      return `<div class="sf-dia${hoje?' hoje':''}">
+        <div class="sf-barras">
+          <div class="sf-bar in" style="height:${Math.round(d.tIn/max*100)}%"></div>
+          <div class="sf-bar out" style="height:${Math.round(d.tOut/max*100)}%"></div>
+        </div>
+        <div class="sf-val">${d.tIn?curto(d.tIn):'–'}</div>
+        <div class="sf-lbl">${letras[dt.getDay()]}<br>${dt.getDate()}</div>
+      </div>`;}).join('')}</div>
+    <div class="sf-leg"><span><i style="background:var(--green)"></i>entrou</span><span><i style="background:var(--red)"></i>saiu</span></div>
+  </div>`;
+}
 function gerarCodigo(){ return Math.random().toString(36).substring(2,8).toUpperCase(); }
 
 // ── CONTAS FIXAS RECORRENTES ────────────────────────────────────────────────
@@ -1549,7 +1613,7 @@ function renderTodasMovimentacoes(){
   }
 
   const todasAllCats = getAllCats();
-  document.getElementById('todas-tx-lista').innerHTML = tx.map(t=>{
+  document.getElementById('todas-tx-lista').innerHTML = htmlPorDia(tx, t=>{
     const sinal = t._tipo==='in' ? '+' : '−';
     const catInfo = (t._tipo === 'out' && t.cat) ? (todasAllCats[t.cat] || null) : null;
     const iconContent = catInfo ? catInfo.emoji : (t._tipo==='in' ? '↑' : '↓');
@@ -1570,7 +1634,7 @@ function renderTodasMovimentacoes(){
         <div class="tx-valor ${t._tipo}" style="${cursor}" ${onClickFn}>${sinal}${fmt(t.valor)}</div>
         ${isOwnerOfTx?`<button class="tx-del" onclick="event.stopPropagation();${t._tipo==='in'?'delGanho':'delGasto'}('${t._key}')">×</button>`:''}
       </div>`;
-  }).join('');
+  });
   attachSwipe('todas-tx-lista');
 }
 
@@ -4073,7 +4137,7 @@ window.setHistoricoTab = function(tab){
   const evolucao = document.getElementById('hist-evolucao');
   const movimentacoes = document.getElementById('hist-movimentacoes');
 
-  document.querySelectorAll('#sec-historico .resumo-period:first-of-type .resumo-period-btn').forEach(b=>{
+  document.querySelectorAll('#sec-historico .resumo-period-btn[data-tab]').forEach(b=>{
     b.classList.toggle('active', b.dataset.tab===tab);
   });
 
@@ -4107,48 +4171,52 @@ function renderHistoricoMovimentacoes(){
   const target = membroAtivo || meuPerfil;
   const isTodos = target === 'todos';
   const filtroMembro = isTodos ? (()=>true) : (x=>x.pid===target);
+  const semana = _historicoPeriodo === 'semana';
 
-  // Movimentações do MÊS selecionado na setinha do topo (filtrarMes)
+  // Mês: o mês da setinha do topo. Semana: os últimos 7 dias até hoje (mesmo virando o mês).
+  const sete0 = inicioDoDia(Date.now()) - 6*86400000;
+  const pega = arr => semana
+    ? (arr||[]).filter(x => x.ts && x.ts >= sete0 && !_pendingDeletes.has(x._key))
+    : filtrarMes(arr);
+  const ganhos = pega(_dados.ganhos).filter(filtroMembro).map(g=>({...g, _tipo:'in', _label:g.desc||'Ganho'}));
+  const gastos = pega(_dados.gastos).filter(filtroMembro).map(g=>({...g, _tipo:'out', _label:g.nome||'Gasto'}));
   let dados = [];
-  if(_historicoTipo === 'recebidas' || _historicoTipo === 'todas'){
-    dados.push(...filtrarMes(_dados.ganhos).filter(filtroMembro));
-  }
-  if(_historicoTipo === 'gastas' || _historicoTipo === 'todas'){
-    dados.push(...filtrarMes(_dados.gastos).filter(filtroMembro));
-  }
-
-  // Ordenar por data decrescente
-  dados.sort((a,b)=>(b.ts||0)-(a.ts||0));
+  if(_historicoTipo !== 'gastas')    dados.push(...ganhos);
+  if(_historicoTipo !== 'recebidas') dados.push(...gastos);
 
   const subEl = document.getElementById('hist-mov-sub');
-  if(subEl) subEl.textContent = getMesAtivo();
+  if(subEl) subEl.textContent = semana ? 'Últimos 7 dias, separado por dia' : getMesAtivo()+', separado por dia';
+
+  const faixaEl = document.getElementById('hist-semana-faixa');
+  if(faixaEl) faixaEl.innerHTML = semana ? htmlFaixaSemana([...ganhos, ...gastos]) : '';
 
   const listEl = document.getElementById('hist-movimentacoes-lista');
   if(dados.length === 0){
-    listEl.innerHTML = '<div class="empty" style="padding:16px;text-align:center;color:var(--text3)">Nenhuma movimentação neste mês</div>';
+    listEl.innerHTML = `<div class="empty" style="padding:16px;text-align:center;color:var(--text3)">${semana ? 'Nada lançado nos últimos 7 dias' : 'Nenhuma movimentação neste mês'}</div>`;
     return;
   }
 
-  listEl.innerHTML = dados.map(d=>{
-    const tipo = d.valor ? (d.desc ? 'in' : 'out') : 'out';
-    const isIn = d.desc ? true : false;
-    const label = isIn ? (d.desc||'Ganho') : (d.nome||'Gasto');
-    const sinal = isIn ? '+' : '−';
-    const arrow = isIn ? '↑' : '↓';
+  const allCats = getAllCats();
+  listEl.innerHTML = htmlPorDia(dados, d=>{
+    const isIn = d._tipo === 'in';
+    const catInfo = (!isIn && d.cat) ? (allCats[d.cat] || null) : null;
+    const icon = catInfo ? catInfo.emoji : (isIn ? '↑' : '↓');
+    const catTag = catInfo ? ` · <span class="cat-inline">${esc(d.cat)}</span>` : '';
     const dono = isTodos && membros ? membros.find(m=>m.id===d.pid) : null;
     const donoTag = dono ? `<span style="background:${dono.cor}22;color:${dono.cor};padding:1px 7px;border-radius:6px;font-size:10px;font-weight:600;margin-right:6px">${esc(dono.nome)}</span>` : '';
-    const isOwnerOfTx = d.pid === meuPerfil;
-
+    const meu = d.pid === meuPerfil;
+    const click = meu ? `onclick="abrirModal('${d._tipo}','${d._key}')" style="cursor:pointer"` : '';
+    const hora = d.ts ? String(new Date(d.ts).getHours()).padStart(2,'0')+':'+String(new Date(d.ts).getMinutes()).padStart(2,'0') : '';
     return `
-      <div class="tx-item">
-        <div class="tx-icon-circle ${isIn?'in':'out'}">${arrow}</div>
+      <div class="tx-item" ${click}>
+        <div class="tx-icon-circle ${d._tipo}" ${catInfo?`style="background:${hexA(catInfo.color,0.20)}"`:''}>${icon}</div>
         <div class="tx-info">
-          <div class="tx-nome">${donoTag}${esc(label)}</div>
-          <div class="tx-data">${formatarDataTx(d)}</div>
+          <div class="tx-nome">${donoTag}${esc(d._label)}</div>
+          <div class="tx-data">${hora}${catTag}</div>
         </div>
-        <div class="tx-valor ${isIn?'in':'out'}">${sinal}${fmt(d.valor)}</div>
+        <div class="tx-valor ${d._tipo}">${isIn?'+':'−'}${fmt(d.valor)}</div>
       </div>`;
-  }).join('');
+  });
 }
 
 // ── AÇÕES ──────────────────────────────────────────────────────────────────
@@ -5302,6 +5370,17 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 }
 
 .dia-group{margin-bottom:12px;}
+.semana-faixa .sf-dias{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px}
+.sf-dia{text-align:center;border-radius:10px;padding:6px 0 4px}
+.sf-dia.hoje{background:var(--surface2)}
+.sf-barras{height:64px;display:flex;align-items:flex-end;justify-content:center;gap:3px}
+.sf-bar{width:9px;border-radius:4px 4px 2px 2px;min-height:2px}
+.sf-bar.in{background:var(--green)}.sf-bar.out{background:var(--red);opacity:.75}
+.sf-val{font-size:10px;font-weight:700;color:var(--green);margin-top:4px;white-space:nowrap}
+.sf-lbl{font-size:10px;color:var(--text3);line-height:1.25;margin-top:2px}
+.sf-dia.hoje .sf-lbl{color:var(--text1);font-weight:700}
+.sf-leg{display:flex;gap:14px;justify-content:center;font-size:11px;color:var(--text3);margin-top:8px}
+.sf-leg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
 .dia-header{
   display:flex;justify-content:space-between;align-items:center;
   padding:8px 0;border-bottom:0.5px solid var(--border);margin-bottom:8px;
@@ -6249,7 +6328,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 
       <div class="sec-header">
         <div class="sec-titulo">Histórico</div>
-        <div class="sec-subtitulo">Meses fechados</div>
+        <div class="sec-subtitulo">Mês a mês e dia a dia</div>
       </div>
 
       <!-- Abas de histórico -->
@@ -6272,6 +6351,11 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 
       <!-- Movimentações do histórico (do mês selecionado na setinha do topo) -->
       <div id="hist-movimentacoes" style="display:none">
+        <div class="resumo-period">
+          <button class="resumo-period-btn active" data-p-hist="mes" onclick="setHistoricoPeriodo('mes')">Mês</button>
+          <button class="resumo-period-btn" data-p-hist="semana" onclick="setHistoricoPeriodo('semana')">Últimos 7 dias</button>
+        </div>
+        <div id="hist-semana-faixa"></div>
         <div class="resumo-period">
           <button class="resumo-period-btn active" data-tipo-hist="todas" onclick="setHistoricoTipo('todas')">Todas</button>
           <button class="resumo-period-btn" data-tipo-hist="recebidas" onclick="setHistoricoTipo('recebidas')">Recebidas</button>

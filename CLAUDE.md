@@ -71,6 +71,9 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   lançamentos (todo mês com lançamento aparece sozinho; corrigir um lançamento antigo muda o card). `historico/` (arquivo)
   só vale para mês sem lançamentos. A comparação "a mais/menos que Novembro" da home também é ao vivo.
   O botão "Fechar mês e passar o saldo" (`fecharMes`) agora serve só para levar o saldo final ao mês seguinte.
+- **Lançamentos dia a dia** (14/12/2026): listas de movimentações separadas por dia com o total do dia (`htmlPorDia`).
+  Histórico › Movimentações tem **Mês** e **Últimos 7 dias** (faixa com barras de cada dia, `htmlFaixaSemana`; pega os
+  7 dias até hoje mesmo virando o mês).
 - **Gastinhos que somam**: mesma descrição 4x+ no mês, média ≤ R$ 80, total ≥ R$ 60; aviso ao lançar.
 
 ## Decisões do casal (não refazer)
