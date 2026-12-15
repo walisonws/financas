@@ -2324,12 +2324,82 @@ function renderInsightsMes(target){
           <div class="ins-nome"><b>${esc(g.nome)}</b><small>${g.n}x este mês${proj>g.total+1?` · no ritmo, ~${fmt0(proj)} no mês`:''}</small></div>
           <span class="ins-val">${fmt0(g.total)}</span>
         </div>`;}).join('')}
+      <button class="gm-link" onclick="abrirGastosMes('nome')">Ver todos os gastos repetidos ›</button>
     </div>`;
   }
 
   el.innerHTML = html ? `<div class="pd-card ins-card">${html}</div>` : '';
   el.style.display = html ? '' : 'none';
 }
+// ── GASTOS DO MÊS: todos os gastos, juntos por nome (repetidos primeiro) ou dia a dia ──
+let _gmAba = 'nome', _gmAberto = null, _gmGrupos = [];
+window.abrirGastosMes = function(aba){
+  _gmAba = aba || 'nome'; _gmAberto = null;
+  renderGastosMes();
+  document.getElementById('modal-gastos').classList.add('show');
+};
+window.fecharGastosMes = function(){ _fecharOverlay('modal-gastos'); };
+window.gmAba = function(a){ _gmAba = a; _gmAberto = null; renderGastosMes(); };
+window.gmAbrir = function(i){ _gmAberto = _gmAberto===i ? null : i; renderGastosMes(); };
+window.gmEditar = function(key){ fecharGastosMes(); setTimeout(()=>abrirModal('out', key), 250); };
+function renderGastosMes(){
+  const target = membroAtivo || meuPerfil, isTodos = target==='todos';
+  const pidFn = isTodos ? (()=>true) : (pid=>pid===target);
+  const gastos = filtrarMes(_dados.gastos).filter(x=>pidFn(x.pid)).sort((a,b)=>(b.ts||0)-(a.ts||0));
+  const cats = getAllCats(), total = _somaV(gastos);
+  const quem = isTodos ? 'de vocês' : ('de ' + ((membros.find(m=>m.id===target)||{}).nome || ''));
+  const dm = ts => { if(!ts) return 'sem data'; const d = new Date(ts); return DIAS_SEMANA_LONGO[d.getDay()].slice(0,3)+' '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0'); };
+  const donoTag = pid => { if(!isTodos) return ''; const d = membros.find(m=>m.id===pid); return d ? `<span class="gm-dono" style="background:${d.cor}22;color:${d.cor}">${esc(d.nome)}</span>` : ''; };
+  const linhaItem = t => {
+    const meu = t.pid===meuPerfil;
+    return `<div class="gm-item${meu?' ed':''}" ${meu?`onclick="gmEditar('${t._key}')"`:''}>
+      <span>${donoTag(t.pid)}${dm(t.ts)}</span><b>${fmt(t.valor||0)}</b></div>`;
+  };
+
+  // Junta pelo nome (sem ligar para maiúscula/acento)
+  const mapa = {};
+  gastos.forEach(x=>{
+    const k = normalizarTxt(x.nome||'').trim() || '(sem nome)';
+    const g = mapa[k] = mapa[k] || { nome:(x.nome||'').trim() || 'Sem nome', cat:x.cat, itens:[], total:0 };
+    g.itens.push(x); g.total += Number(x.valor)||0;
+  });
+  _gmGrupos = Object.values(mapa).sort((a,b)=>b.total-a.total);
+  const rep = _gmGrupos.filter(g=>g.itens.length>=2), uma = _gmGrupos.filter(g=>g.itens.length<2);
+  const totRep = rep.reduce((a,g)=>a+g.total,0);
+
+  document.getElementById('gm-sub').innerHTML = gastos.length
+    ? `${fmt(total)} em ${gastos.length} gasto${gastos.length!==1?'s':''} ${esc(quem)} · ${esc(getMesAtivo())}`
+    : `Nenhum gasto ${esc(quem)} em ${esc(getMesAtivo())}`;
+  document.querySelectorAll('#modal-gastos .resumo-period-btn').forEach(b=>b.classList.toggle('active', b.dataset.gm===_gmAba));
+
+  const el = document.getElementById('gm-lista');
+  if(!gastos.length){ el.innerHTML = '<div class="empty" style="padding:20px;text-align:center;color:var(--text3)">Nenhum gasto neste mês</div>'; return; }
+
+  if(_gmAba==='dia'){
+    el.innerHTML = htmlPorDia(gastos.map(g=>({...g,_tipo:'out'})), t=>{
+      const c = cats[t.cat]||{}, meu = t.pid===meuPerfil;
+      return `<div class="ins-row gm-row${meu?' ed':''}" ${meu?`onclick="gmEditar('${t._key}')"`:''}>
+        <span class="ins-em">${esc(c.emoji||'📦')}</span>
+        <div class="ins-nome"><b>${esc(t.nome||'Gasto')}</b><small>${donoTag(t.pid)}${esc(t.cat||'')}</small></div>
+        <span class="ins-val">${fmt(t.valor||0)}</span></div>`;
+    });
+    return;
+  }
+
+  const linhaGrupo = g => {
+    const i = _gmGrupos.indexOf(g), n = g.itens.length, aberto = _gmAberto===i;
+    const c = cats[g.cat]||{};
+    return `<div class="ins-row gm-row ed" onclick="gmAbrir(${i})">
+        <span class="ins-em">${esc(c.emoji||'📦')}</span>
+        <div class="ins-nome"><b>${esc(g.nome)}</b><small>${n>1 ? `${n}x · média ${fmt(g.total/n)}` : dm(g.itens[0].ts)}</small></div>
+        <span class="ins-val">${fmt(g.total)}</span><span class="gm-seta">${aberto?'▾':'›'}</span>
+      </div>${aberto ? `<div class="gm-det">${g.itens.map(linhaItem).join('')}</div>` : ''}`;
+  };
+  el.innerHTML =
+    (rep.length ? `<div class="gm-sec">🔁 Repetidos no mês <span>${rep.length} · ${fmt(totRep)}</span></div>${rep.map(linhaGrupo).join('')}` : '<div class="gm-sec">🔁 Nenhum gasto repetido ainda</div>') +
+    (uma.length ? `<div class="gm-sec">Uma vez só <span>${uma.length} · ${fmt(total-totRep)}</span></div>${uma.map(linhaGrupo).join('')}` : '');
+}
+
 // Depois de lançar um gasto: "Lanche: já são 16x este mês = R$ 240"
 function avisarGastinho(novo){
   if(novo.cat==='Trabalho') return;
@@ -6026,6 +6096,19 @@ body{-webkit-font-smoothing:antialiased}
 .ins-nome b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ins-nome small{font-size:11px;color:var(--text3)}
 .ins-val{font-weight:700;color:var(--red);font-size:14px}
+.gm-link{background:none;border:none;color:var(--gold);font:inherit;font-size:12px;font-weight:700;padding:6px 0 0;cursor:pointer;text-align:left}
+.gm-botao{display:block;width:100%;margin-top:8px;background:var(--surface2);border:1px solid var(--border);color:var(--text1);font:inherit;font-size:13px;font-weight:600;padding:11px;border-radius:12px;cursor:pointer}
+.gm-sec{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.3px;margin:14px 0 4px}
+.gm-sec span{text-transform:none;color:var(--text3);font-weight:600}
+.gm-row{border-bottom:1px solid var(--border)}
+.gm-row.ed{cursor:pointer}
+.gm-seta{color:var(--text3);width:12px;text-align:center}
+.gm-det{background:var(--surface2);border-radius:10px;padding:4px 10px;margin:4px 0 8px}
+.gm-item{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--text2);padding:7px 0}
+.gm-item + .gm-item{border-top:1px solid var(--border)}
+.gm-item.ed{cursor:pointer}
+.gm-item b{color:var(--text1)}
+.gm-dono{padding:1px 7px;border-radius:6px;font-size:10px;font-weight:600;margin-right:6px}
 html[data-theme="light"] .pd-card{box-shadow:0 1px 2px rgba(20,22,39,.04)}
 .pd-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .pd-box{background:var(--surface2);border-radius:12px;padding:10px 11px;min-width:0}
@@ -6430,6 +6513,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
         <div class="tx-card">
           <div id="tx-lista"></div>
         </div>
+        <button class="gm-botao" onclick="abrirGastosMes('nome')">💸 Ver todos os gastos do mês ›</button>
       </div>
 
       <!-- TODAS MOVIMENTAÇÕES (expandido) -->
@@ -6781,6 +6865,22 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="fecharRevisarFixos()">Cancelar</button>
       <button class="modal-btn" style="background:var(--pri-grad);color:#fff" onclick="salvarRevisarFixos()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-gastos" onclick="if(event.target===this)fecharGastosMes()">
+  <div class="modal-card rev-card">
+    <div class="modal-handle"></div>
+    <div class="modal-titulo" style="color:var(--red)">💸 Gastos do mês</div>
+    <div class="modal-sub" id="gm-sub"></div>
+    <div class="resumo-period" style="display:flex;gap:4px;background:var(--surface2);padding:4px;border-radius:12px;margin:8px 0 4px">
+      <button class="resumo-period-btn active" data-gm="nome" onclick="gmAba('nome')">Por nome</button>
+      <button class="resumo-period-btn" data-gm="dia" onclick="gmAba('dia')">Dia a dia</button>
+    </div>
+    <div id="gm-lista" class="rev-lista"></div>
+    <div class="modal-actions">
+      <button class="modal-btn modal-btn-cancel" onclick="fecharGastosMes()">Fechar</button>
     </div>
   </div>
 </div>

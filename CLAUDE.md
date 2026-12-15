@@ -84,6 +84,9 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   - **Qual quitar primeiro** (`htmlOrdemQuitar`, dentro do Livre das dívidas): compra com menos para quitar primeiro.
   - **Limite de pessoas**: `LIMITE_PESSOAS = 4` (Casal/Família); `info.limitePessoas` muda por conta. Só o app confere (as regras não).
 - **Gastinhos que somam**: mesma descrição 4x+ no mês, média ≤ R$ 80, total ≥ R$ 60; aviso ao lançar.
+- **Gastos do mês** (15/12/2026, `abrirGastosMes`, modal `#modal-gastos`): todos os gastos do mês juntos por nome
+  (repetidos 2x+ primeiro, toque abre cada lançamento) ou dia a dia. Abre pelo cartão Gastinhos e pelo botão
+  "Ver todos os gastos do mês" embaixo das últimas movimentações. Botões Recebi/Gastei ficam no topo da home (14/12).
 
 ## Decisões do casal (não refazer)
 - **Não** querem forma de pagamento (Pix/dinheiro/cartão).
