@@ -84,17 +84,19 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   - **Qual quitar primeiro** (`htmlOrdemQuitar`, dentro do Livre das dívidas): compra com menos para quitar primeiro.
   - **Limite de pessoas**: `LIMITE_PESSOAS = 4` (Casal/Família); `info.limitePessoas` muda por conta. Só o app confere (as regras não).
 - **Gastinhos que somam**: mesma descrição 4x+ no mês, média ≤ R$ 80, total ≥ R$ 60; aviso ao lançar.
-- **Gastos do mês** (15/12/2026, `abrirGastosMes`, modal `#modal-gastos`): todos os gastos do mês juntos por nome
-  (abas Repetidos, Por nome e Dia a dia). O cartão "Gastos que se repetem" da home é todo clicável e abre na aba Repetidos;
-  aparece sempre que algum gasto se repetiu 2x+. Também abre pelo botão
-  "Ver todos os gastos do mês" embaixo das últimas movimentações. Botões Recebi/Gastei ficam no topo da home (14/12).
+- **Aba Lançamentos** (16/12/2026, etapa 2; a seção continua com id `sec-historico`, `renderLanc`): extrato único com
+  busca, Mês / Últimos 7 dias e filtros Tudo / Entradas / Gastos / 🔁 Repetidos / Por nome (`htmlGruposGastos`).
+  Abas de baixo: Início(0), Lançamentos(1), Contas(2), Resumo(3). "Ver todos" da home e o cartão "Gastos que se repetem"
+  abrem a aba (`abrirLancamentos(tipo)`; `abrirGastosMes` virou atalho). Saíram: lista expandida da home, modal Gastos do
+  mês e Histórico › Movimentações. A **evolução mês a mês** (`#hist-evolucao`, `renderHistorico`) fica no fim do Resumo.
+  Arrastar nos avisos ou nos filtros não troca de aba. Botões Recebi/Gastei ficam no topo da home (14/12).
 - **Home enxuta (16/12/2026, etapa 1 da polida)**: ordem = Recebi/Gastei → saldo → meta de hoje → **avisos** → meta de
   gastos (só se definida) → **Guardado** → últimas movimentações. Avisos (`#avisos-trilho`: contas vencendo, DAS, Comece
   por aqui, semana passada, gastos que se repetem) ficam num espaço só que passa para o lado (`atualizarAvisos`, observa os
   filhos sozinho). "Guardado" (`renderReservas`) = Reserva, Espécie e quadrinho "Cofrinho + Criar" (o cartão grande do
   cofrinho só aparece se existir). "Onde mais gasta" saiu da home (está no Resumo); "Definir meta" foi para Resumo › Limites.
   Cartão "Hoje" só na visão Todos com 2+ pessoas. Comece por aqui mostra só o próximo passo.
-  Próximas etapas combinadas: aba **Lançamentos** (extrato único com filtros) e juntar **Resumo + Histórico**; um estilo só de título/cartão.
+  Próxima etapa combinada: arrumar o **Resumo** (números repetidos 3x) e um estilo só de título/cartão.
 
 ## Decisões do casal (não refazer)
 - **Não** querem forma de pagamento (Pix/dinheiro/cartão).
