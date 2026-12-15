@@ -74,6 +74,15 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
 - **Lançamentos dia a dia** (14/12/2026): listas de movimentações separadas por dia com o total do dia (`htmlPorDia`).
   Histórico › Movimentações tem **Mês** e **Últimos 7 dias** (faixa com barras de cada dia, `htmlFaixaSemana`; pega os
   7 dias até hoje mesmo virando o mês).
+- **Melhorias de 14/12/2026** (dados em `grupos/{codigo}/lembretes/{pid}`, listener `_lemb`, `meuLemb()`):
+  - Configurações › Lembretes: **lembrete diário** e **DAS** vão para a agenda do celular (`abrirAgenda`: iPhone = arquivo
+    .ics, Android = Google Agenda). Sem servidor de notificação.
+  - **DAS do MEI** (`renderDAS`): aviso na home 5 dias antes; "Paguei" lança gasto "DAS MEI" (Trabalho) e marca `dasPagos/AAAA-MM`.
+  - **Resumo da semana** (`renderSemanaCard`): segunda e terça, semana passada seg–dom; ✕ esconde até a próxima semana (localStorage).
+  - **Comece por aqui** (`renderGuia`): conta com menos de 45 dias; 4 passos; some sozinho ao terminar (`guiaFim`).
+  - **Cartão** (`renderCartao`, aba Contas): fecha/vence → prazo comprando hoje e melhor dia (= dia do fechamento).
+  - **Qual quitar primeiro** (`htmlOrdemQuitar`, dentro do Livre das dívidas): compra com menos para quitar primeiro.
+  - **Limite de pessoas**: `LIMITE_PESSOAS = 4` (Casal/Família); `info.limitePessoas` muda por conta. Só o app confere (as regras não).
 - **Gastinhos que somam**: mesma descrição 4x+ no mês, média ≤ R$ 80, total ≥ R$ 60; aviso ao lançar.
 
 ## Decisões do casal (não refazer)
@@ -83,8 +92,7 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
 - Cada pessoa só edita as próprias contas.
 
 ## Ideias ainda não feitas (sugeridas, não pedidas)
-Lembrete do DAS do MEI, melhor dia de compra no cartão, ordem para quitar dívidas, resumo semanal.
-Limite de pessoas por conta (próximo passo combinado). E-mail de boas-vindas com visual próprio: o Firebase
+E-mail de boas-vindas com visual próprio: o Firebase
 **não deixa editar o texto** dos e-mails (só idioma, já em português) — precisaria de EmailJS ou SMTP próprio.
 
 ## Onde paramos (atualizado 09/12/2026)

@@ -88,6 +88,7 @@ const LINK_MERCADO_PAGO = '';    // ← link de pagamento do Mercado Pago (Cobra
 const WHATSAPP_DONO = '5585991053816';
 const CONTAS_ANTIGAS_ATE = 1796608971000; // contas criadas antes disso: grátis para sempre
 const DIA_MS = 86400000;
+const LIMITE_PESSOAS = 4;  // ← máximo de pessoas numa conta Casal/Família (o painel pode mudar por conta: info.limitePessoas)
 function contaAntiga(){ const c = _info && _info.criado; return !c || c < CONTAS_ANTIGAS_ATE; }
 function isPro(){
   const i = _info || {};
@@ -782,6 +783,12 @@ window.entrarGrupo = async function(){
     nomeFinal = entradaExistente[1].nome; // usa o nome original cadastrado
     showToast('Bem-vindo de volta, '+nomeFinal+'!');
   } else {
+    const limite = Number(info.limitePessoas) || LIMITE_PESSOAS;
+    if(Object.keys(membrosAtuais).length >= limite){
+      remove(ref(db,`grupos/${codigo}/acesso/${uid}`)).catch(()=>{});
+      showToast(`Essa conta já tem ${limite} pessoa${limite>1?"s":""}, que é o máximo. Fale com quem te passou o código.`,'error');
+      return;
+    }
     const existentes = new Set(Object.keys(membrosAtuais));
     const cores = ['#d4af37','#f97316','#10b981','#ec4899','#3b82f6','#8b5cf6'];
     // Procura o primeiro "pN" livre — evita colisão se alguém foi removido antes
@@ -953,6 +960,10 @@ function escutarDados(){
   onValue(ref(db,`grupos/${grupoCode}/reservas`), snap=>{
     guardarCache();
     _reservas = snap.val() || {};
+    renderTudoLogo();
+  });
+  onValue(ref(db,`grupos/${grupoCode}/lembretes`), snap=>{
+    _lemb = snap.val() || {};
     renderTudoLogo();
   });
   onValue(ref(db,`grupos/${grupoCode}/planoDia`), snap=>{
@@ -1138,7 +1149,7 @@ function renderTudo(){
   const sec = document.querySelector('.section.active');
   if(!sec) return;
   const id = sec.id.replace('sec-','');
-  if(id==='meu'){   renderMeu(); renderReservas(); renderCofrinho(); }
+  if(id==='meu'){   renderMeu(); renderReservas(); renderCofrinho(); renderGuia(); renderSemanaCard(); renderDAS(); }
   if(id==='resumo') renderResumo();
   if(id==='fixos')  renderFixos();
   if(id==='historico'){
@@ -3303,7 +3314,8 @@ function renderCompromisso(){
         <div style="flex:1;min-width:0"><div class="ld-item-n">${esc(c.nome)}</div>
           <div class="ld-s">${c.fim<=agora ? 'termina este mês' : 'última em '+mesCurto(c.fim)} · falta${c.restam>1?'m':''} ${c.restam}</div></div>
         <div class="ld-item-v">+${fmt(c.cada)}<span>por mês livre</span></div>
-      </div>`).join('')}`;
+      </div>`).join('')}
+    ${htmlOrdemQuitar(porCompra, agora)}`;
   el.style.display = '';
 }
 
@@ -4026,6 +4038,7 @@ function renderFixos(){
   }
 
   renderCompromisso();
+  renderCartao();
 
   // Barra de progresso
   const progWrap = document.getElementById('fixo-progress-wrap');
@@ -4355,6 +4368,290 @@ function maybeMostrarWelcome(){
   }
 }
 
+
+// ══ MELHORIAS DE 14/12/2026 ═════════════════════════════════════════════════
+// Lembretes de cada pessoa ficam em grupos/{codigo}/lembretes/{pid}:
+// { das:{valor, dia}, dasPagos:{'2026-12':ts}, cartao:{fecha, vence}, diarioHora:'20:00', agendaDiario:ts, guiaFim:true }
+var _lemb = {};
+function meuLemb(){ return (_lemb||{})[meuPerfil] || {}; }
+function chaveMes(d=new Date()){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+async function salvarLemb(campos){
+  await update(ref(db,`grupos/${grupoCode}/lembretes/${meuPerfil}`), campos);
+}
+
+// ── Lembrete na agenda do celular (funciona sem internet e sem servidor) ──
+const ehIPhone = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+function _icsData(d){ return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')
+  +'T'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+'00'; }
+function abrirAgenda({titulo, texto, inicio, regra}){
+  const fim = new Date(inicio.getTime()+10*60000);
+  if(!ehIPhone()){
+    // Android e computador: Google Agenda já abre com tudo preenchido
+    const u = 'https://calendar.google.com/calendar/render?action=TEMPLATE'
+      + '&text='+encodeURIComponent(titulo) + '&details='+encodeURIComponent(texto+'\nhttps://walisonws.github.io/financas/')
+      + '&dates='+_icsData(inicio)+'/'+_icsData(fim) + '&recur='+encodeURIComponent('RRULE:'+regra);
+    window.open(u, '_blank');
+    return;
+  }
+  const ics = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Provifin//PT-BR','BEGIN:VEVENT',
+    'UID:provifin-'+Date.now()+'@provifin','DTSTAMP:'+_icsData(new Date()),
+    'DTSTART:'+_icsData(inicio),'DTEND:'+_icsData(fim),'RRULE:'+regra,
+    'SUMMARY:'+titulo,'DESCRIPTION:'+texto.replace(/\n/g,'\\n'),'URL:https://walisonws.github.io/financas/',
+    'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:PT0M','DESCRIPTION:'+titulo,'END:VALARM',
+    'END:VEVENT','END:VCALENDAR'].join('\r\n');
+  window.location.href = 'data:text/calendar;charset=utf-8,'+encodeURIComponent(ics);
+}
+window.agendarLembreteDiario = async function(){
+  const hora = (document.getElementById('lemb-hora')?.value || meuLemb().diarioHora || '20:00');
+  const [h,m] = hora.split(':').map(Number);
+  const ini = new Date(); ini.setHours(h||20, m||0, 0, 0);
+  abrirAgenda({ titulo:'💜 Provifin: lançar o dia', texto:'Já lançou o que entrou e o que saiu hoje? Leva 1 minuto.', inicio:ini, regra:'FREQ=DAILY' });
+  try{ await salvarLemb({ diarioHora:hora, agendaDiario:Date.now() }); }catch(e){}
+};
+window.agendarLembreteDAS = function(){
+  const l = meuLemb().das || {};
+  const dia = Number(l.dia)||20;
+  const ini = new Date(); ini.setDate(Math.max(1, dia-3)); ini.setHours(9,0,0,0);
+  if(ini < new Date()) ini.setMonth(ini.getMonth()+1);
+  abrirAgenda({ titulo:'🧾 Pagar o DAS do MEI', texto:`O DAS vence dia ${dia}${l.valor?' ('+fmt(l.valor)+')':''}. Pague pelo app do banco ou no app MEI.`,
+    inicio:ini, regra:'FREQ=MONTHLY' });
+};
+
+// ── Configurações › Lembretes ──
+function renderConfigLembretes(){
+  const box = document.getElementById('config-lembretes');
+  if(!box) return;
+  const l = meuLemb(), das = l.das||{}, c = l.cartao||{};
+  const tit = t => `<div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin:2px 0 8px;font-weight:600">${t}</div>`;
+  const sub = t => `<div style="font-size:12px;color:var(--text2);line-height:1.45;margin-bottom:8px">${t}</div>`;
+  box.innerHTML = tit('🔔 Lembrete de lançar o dia')
+    + sub('Coloca um alarme na agenda do seu celular, todo dia no horário que você escolher.')
+    + `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+        <input class="inp" id="lemb-hora" type="time" value="${esc(l.diarioHora||'20:00')}" style="max-width:120px;margin:0"/>
+        <button class="btn btn-gold" style="flex:1;margin:0" onclick="agendarLembreteDiario()">📅 Pôr na agenda</button></div>`
+    + (l.agendaDiario ? `<div style="font-size:11px;color:var(--green);margin-bottom:4px">✓ Você já pôs na agenda (${new Date(l.agendaDiario).toLocaleDateString('pt-BR')})</div>` : '')
+    + `<div style="border-top:1px solid var(--border);margin:12px 0"></div>`
+    + tit('🧾 DAS do MEI')
+    + sub('Se você é MEI: o app avisa na tela inicial perto do vencimento e lança o gasto quando você pagar.')
+    + `<div style="display:flex;gap:8px;margin-bottom:8px">
+        <input class="inp" id="das-valor" inputmode="decimal" placeholder="Valor (ex: 81,05)" value="${das.valor?_numBR(das.valor):''}" style="flex:1;margin:0"/>
+        <input class="inp" id="das-dia" inputmode="numeric" placeholder="Dia" value="${das.dia||20}" style="width:70px;margin:0"/></div>
+       <div style="display:flex;gap:8px">
+        <button class="btn btn-gold" style="flex:1;margin:0" onclick="salvarDAS()">${das.valor?'Salvar':'Ligar aviso do DAS'}</button>
+        ${das.valor?`<button class="btn btn-ghost" style="margin:0" onclick="agendarLembreteDAS()">📅 Agenda</button>
+        <button class="btn btn-ghost" style="margin:0;color:var(--red)" onclick="desligarDAS()">Desligar</button>`:''}</div>`
+    + `<div style="border-top:1px solid var(--border);margin:12px 0"></div>`
+    + tit('💳 Cartão de crédito')
+    + sub('Diga o dia que a fatura fecha e o dia que vence. Na aba Contas aparece o melhor dia de comprar.')
+    + `<div style="display:flex;gap:8px;margin-bottom:8px">
+        <input class="inp" id="cartao-fecha" inputmode="numeric" placeholder="Fecha dia" value="${c.fecha||''}" style="flex:1;margin:0"/>
+        <input class="inp" id="cartao-vence" inputmode="numeric" placeholder="Vence dia" value="${c.vence||''}" style="flex:1;margin:0"/></div>
+       <div style="display:flex;gap:8px">
+        <button class="btn btn-gold" style="flex:1;margin:0" onclick="salvarCartao()">Salvar cartão</button>
+        ${c.fecha?`<button class="btn btn-ghost" style="margin:0;color:var(--red)" onclick="apagarCartao()">Tirar</button>`:''}</div>`;
+}
+const _diaValido = v => { const n = parseInt(String(v).trim(),10); return n>=1 && n<=31 ? n : 0; };
+window.salvarDAS = async function(){
+  const valor = parseBR(document.getElementById('das-valor').value);
+  const dia = _diaValido(document.getElementById('das-dia').value) || 20;
+  if(!(valor>0)){ showToast('Digite o valor do DAS','error'); return; }
+  await salvarLemb({ das:{ valor, dia } });
+  showToast('Aviso do DAS ligado! 🧾');
+  renderConfigLembretes();
+};
+window.desligarDAS = async function(){ await salvarLemb({ das:null }); showToast('Aviso do DAS desligado'); renderConfigLembretes(); };
+window.salvarCartao = async function(){
+  const fecha = _diaValido(document.getElementById('cartao-fecha').value);
+  const vence = _diaValido(document.getElementById('cartao-vence').value);
+  if(!fecha || !vence){ showToast('Digite o dia que fecha e o dia que vence (1 a 31)','error'); return; }
+  await salvarLemb({ cartao:{ fecha, vence } });
+  showToast('Cartão salvo! Veja na aba Contas 💳');
+  renderConfigLembretes();
+};
+window.apagarCartao = async function(){ await salvarLemb({ cartao:null }); renderConfigLembretes(); renderTudo(); };
+
+// ── DAS na tela inicial ──
+function renderDAS(){
+  const el = document.getElementById('aviso-das');
+  if(!el) return;
+  const l = meuLemb(), das = l.das;
+  const hoje = new Date(), mk = chaveMes(hoje);
+  if(!das || !(das.valor>0) || (l.dasPagos||{})[mk] || !ehMesAtualAtivo()){ el.style.display='none'; return; }
+  const dia = Number(das.dia)||20;
+  const falta = dia - hoje.getDate();
+  if(falta > 5){ el.style.display='none'; return; }
+  const quando = falta > 1 ? `vence em <b>${falta} dias</b> (dia ${dia})` : falta === 1 ? '<b>vence amanhã</b>' : falta === 0 ? '<b>vence hoje</b>' : `<b>venceu dia ${dia}</b>, pague logo para não ter multa`;
+  el.innerHTML = `<div class="aviso-plano ${falta<0?'fim':''}" style="align-items:center">
+      <span>🧾 DAS do MEI de <b>${fmt(das.valor)}</b> ${quando}</span>
+      <button onclick="pagarDAS()">Paguei</button></div>`;
+  el.style.display = 'block';
+}
+window.pagarDAS = function(){
+  const das = meuLemb().das; if(!das) return;
+  confirmarAcao({ titulo:'Pagou o DAS?', textoBotao:'Lançar gasto',
+    msg:`Vou lançar um gasto de ${fmt(das.valor)} (DAS MEI, categoria Trabalho) e parar o aviso deste mês.`,
+    onConfirm: async ()=>{
+      if(!isPro()){ abrirAssinar('lancar'); return; }
+      const ts = Date.now();
+      await push(ref(db,`grupos/${grupoCode}/gastos`),{ pid:meuPerfil, nome:'DAS MEI', valor:Number(das.valor), cat:'Trabalho',
+        data:getDataDeTs(ts), mes:getMesDeTs(ts), ts, criadoEm:ts });
+      await salvarLemb({ ['dasPagos/'+chaveMes()]: ts });
+      showToast('DAS lançado! Até o mês que vem 🧾');
+    }});
+};
+
+// ── Melhor dia de comprar no cartão (aba Contas) ──
+function _diaNoMes(ano, mes, dia){ return new Date(ano, mes, Math.min(dia, new Date(ano, mes+1, 0).getDate())); }
+// Data em que se paga uma compra feita em `d` (compra no dia do fechamento ou depois vai para a fatura seguinte).
+function pagamentoDaCompra(d, fecha, vence){
+  let fech = _diaNoMes(d.getFullYear(), d.getMonth(), fecha);
+  if(inicioDoDia(d.getTime()) >= fech.getTime()) fech = _diaNoMes(d.getFullYear(), d.getMonth()+1, fecha);
+  let venc = _diaNoMes(fech.getFullYear(), fech.getMonth(), vence);
+  if(venc <= fech) venc = _diaNoMes(fech.getFullYear(), fech.getMonth()+1, vence);
+  return venc;
+}
+function renderCartao(){
+  const el = document.getElementById('cartao-card');
+  if(!el) return;
+  const c = meuLemb().cartao;
+  if(!c || !c.fecha || !c.vence){
+    el.innerHTML = `<div style="display:flex;align-items:center;gap:10px;cursor:pointer" onclick="abrirConfiguracoes()">
+      <div style="font-size:22px">💳</div><div style="flex:1"><div class="ld-t" style="font-size:14px">Melhor dia de comprar no cartão</div>
+      <div class="ld-s">Diga quando sua fatura fecha e vence</div></div><div style="color:var(--text3)">›</div></div>`;
+    el.style.display = '';
+    return;
+  }
+  const hoje = new Date(); hoje.setHours(12,0,0,0);
+  const diasAte = d => Math.round((inicioDoDia(d.getTime()) - inicioDoDia(hoje.getTime()))/DIA_MS);
+  const pagHoje = pagamentoDaCompra(hoje, c.fecha, c.vence);
+  // próximo "melhor dia" = o próximo dia de fechamento (hoje, se hoje for o dia)
+  let melhor = _diaNoMes(hoje.getFullYear(), hoje.getMonth(), c.fecha); melhor.setHours(12);
+  if(inicioDoDia(melhor.getTime()) < inicioDoDia(hoje.getTime())){ melhor = _diaNoMes(hoje.getFullYear(), hoje.getMonth()+1, c.fecha); melhor.setHours(12); }
+  const pagMelhor = pagamentoDaCompra(melhor, c.fecha, c.vence);
+  const prazoHoje = diasAte(pagHoje), prazoMelhor = Math.round((pagMelhor - inicioDoDia(melhor.getTime()))/DIA_MS);
+  const dm = d => String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');
+  const ehHoje = diasAte(melhor) === 0;
+  const dica = ehHoje ? '🎯 <b>Hoje é o melhor dia</b> para compras grandes no cartão.'
+    : prazoHoje >= 30 ? '👍 Hoje ainda é um bom dia para comprar.'
+    : prazoHoje <= 12 ? `✋ Se der, espere até <b>${dm(melhor)}</b> para compras grandes.` : '';
+  el.innerHTML = `
+    <div class="ld-h"><div><div class="ld-t">💳 Cartão de crédito</div>
+      <div class="ld-s">Fecha dia ${c.fecha} · vence dia ${c.vence} · <a href="#" onclick="event.preventDefault();abrirConfiguracoes()" style="color:var(--gold)">mudar</a></div></div></div>
+    <div class="ld-comp" style="margin-top:10px">
+      <div><span>Comprando hoje</span><b>paga ${dm(pagHoje)}</b><span>${prazoHoje} dias de prazo</span></div>
+      <div class="ld-comp-seta">·</div>
+      <div><span>Melhor dia</span><b>${ehHoje?'hoje':dm(melhor)}</b><span>${prazoMelhor} dias de prazo</span></div>
+    </div>
+    ${dica?`<div class="ld-s" style="text-align:center;margin-top:8px">${dica}</div>`:''}`;
+  el.style.display = '';
+}
+
+// ── Ordem para quitar as parcelas (bola de neve: a que acaba com menos dinheiro primeiro) ──
+function htmlOrdemQuitar(porCompra, agora){
+  const lista = Object.values(porCompra).map(ps=>{
+    const abertas = ps.filter(f=>!f.pago);
+    return { nome: ps[0].nome, falta: _somaV(abertas), cada: Number(ps[ps.length-1].valor)||0, restam: abertas.length };
+  }).filter(c=>c.restam>0 && c.falta>0).sort((a,b)=>a.falta-b.falta);
+  if(lista.length < 2) return '';
+  const p = lista[0];
+  return `<div class="comp-h" style="margin-top:12px"><span>🧭 Qual quitar primeiro</span></div>
+    <div class="ld-s" style="margin:-2px 0 6px">Se sobrar um dinheiro, adiante na ordem abaixo: começa pela que acaba com menos. Cada uma que some libera dinheiro todo mês para a próxima.</div>
+    ${lista.slice(0,5).map((c,i)=>`
+      <div class="ld-item">
+        <div class="ordem-n${i===0?' prim':''}">${i+1}º</div>
+        <div style="flex:1;min-width:0"><div class="ld-item-n">${esc(c.nome)}</div>
+          <div class="ld-s">falta${c.restam>1?'m':''} ${c.restam} parcela${c.restam>1?'s':''} · ${fmt(c.cada)} por mês</div></div>
+        <div class="ld-item-v">${fmt(c.falta)}<span>para quitar</span></div>
+      </div>`).join('')}
+    <div class="ld-s" style="text-align:center;margin-top:6px">💡 Quitando <b>${esc(p.nome)}</b> (${fmt(p.falta)}), sobram <b>${fmt(p.cada)}</b> por mês. Pergunte à loja se dá desconto pagando antes.</div>`;
+}
+
+// ── Resumo da semana (aparece na segunda e na terça) ──
+function renderSemanaCard(){
+  const el = document.getElementById('resumo-semana');
+  if(!el) return;
+  const hoje = new Date();
+  const dow = hoje.getDay(); // 1 = segunda
+  const seg = inicioDoDia(Date.now()) - ((dow+6)%7)*DIA_MS; // segunda desta semana
+  const ini = seg - 7*DIA_MS, fim = seg;                     // semana passada: seg a dom
+  const chave = 'grana_semana_vista_'+grupoCode;
+  if(!(dow===1 || dow===2) || localStorage.getItem(chave)===String(ini)){ el.style.display='none'; return; }
+  const target = membroAtivo || meuPerfil, isTodos = target==='todos';
+  const doAlvo = x => (isTodos || x.pid===target) && x.ts && !_pendingDeletes.has(x._key);
+  const entre = (a,i,f) => (a||[]).filter(x=>doAlvo(x) && x.ts>=i && x.ts<f);
+  const gan = entre(_dados.ganhos, ini, fim), gas = entre(_dados.gastos, ini, fim);
+  if(!gan.length && !gas.length){ el.style.display='none'; return; }
+  const tIn = _somaV(gan), tOut = _somaV(gas);
+  const antIn = _somaV(entre(_dados.ganhos, ini-7*DIA_MS, ini));
+  // melhor dia
+  const porDia = {}; gan.forEach(g=>{ const k=inicioDoDia(g.ts); porDia[k]=(porDia[k]||0)+(g.valor||0); });
+  const melhorK = Object.keys(porDia).sort((a,b)=>porDia[b]-porDia[a])[0];
+  const melhor = melhorK ? `${DIAS_SEMANA_LONGO[new Date(+melhorK).getDay()].toLowerCase()} (${fmt(porDia[melhorK])})` : '';
+  // categoria que mais levou
+  const porCat = {}; gas.forEach(g=>{ const c=g.cat||'Outros'; porCat[c]=(porCat[c]||0)+(g.valor||0); });
+  const topCat = Object.keys(porCat).sort((a,b)=>porCat[b]-porCat[a])[0];
+  const catEmoji = topCat ? ((getAllCats()[topCat]||{}).emoji||'📦') : '';
+  const dm = t => { const d=new Date(t); return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0'); };
+  const comp = antIn>0 ? (tIn>=antIn ? `<span style="color:var(--green)">▲ ${fmt(tIn-antIn)} a mais</span> que a semana anterior`
+                                     : `<span style="color:var(--red)">▼ ${fmt(antIn-tIn)} a menos</span> que a semana anterior`) : '';
+  el.innerHTML = `<div class="card semana-card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+      <div><div class="card-title" style="margin:0">🗓️ Sua semana passada</div>
+        <div class="ld-s">${dm(ini)} a ${dm(fim-DIA_MS)}${isTodos?' · vocês juntos':''}</div></div>
+      <button class="x-fechar" onclick="fecharSemanaCard(${ini})" aria-label="Fechar">✕</button>
+    </div>
+    <div class="ld-comp" style="margin-top:10px">
+      <div><span>Entrou</span><b style="color:var(--green)">${fmt(tIn)}</b></div>
+      <div><span>Saiu</span><b style="color:var(--red)">${fmt(tOut)}</b></div>
+      <div><span>Sobrou</span><b>${fmt(tIn-tOut)}</b></div>
+    </div>
+    <div class="semana-linhas">
+      ${comp?`<div>📈 ${comp}</div>`:''}
+      ${melhor?`<div>⭐ Melhor dia: <b>${melhor}</b></div>`:''}
+      ${topCat?`<div>${catEmoji} Onde mais gastou: <b>${esc(topCat)}</b> (${fmt(porCat[topCat])})</div>`:''}
+    </div>
+  </div>`;
+  el.style.display = 'block';
+}
+window.fecharSemanaCard = function(ini){
+  try{ localStorage.setItem('grana_semana_vista_'+grupoCode, String(ini)); }catch(e){}
+  document.getElementById('resumo-semana').style.display='none';
+};
+
+// ── Primeiro uso guiado (conta nova, até 45 dias) ──
+function renderGuia(){
+  const el = document.getElementById('guia-inicio');
+  if(!el) return;
+  const l = meuLemb(), criado = (_info||{}).criado;
+  if(l.guiaFim || !criado || Date.now()-criado > 45*DIA_MS){ el.style.display='none'; return; }
+  const caixa = (((_dados.caixa||{})[mesSlugDe(getMesAtivo())])||{})[meuPerfil];
+  const passos = [
+    { ok: typeof caixa === 'number', t:'Diga quanto dinheiro você já tinha', s:'O saldo inicial do mês', fn:'abrirEditarCaixa()' },
+    { ok: (_dados.ganhos||[]).some(g=>g.pid===meuPerfil), t:'Lance sua primeira entrada', s:'Toque em Recebi quando entrar dinheiro', fn:"abrirModal('in')" },
+    { ok: !!_plano[meuPerfil], t:'Monte seu plano do dia', s:'O app calcula sua meta e quanto dá pra gastar', fn:'abrirPlano()' },
+    { ok: !!l.agendaDiario, t:'Ligue o lembrete de lançar', s:'Um aviso por dia na agenda do celular', fn:'abrirConfiguracoes()' }
+  ];
+  const feitos = passos.filter(p=>p.ok).length;
+  if(feitos === passos.length){ el.style.display='none'; salvarLemb({ guiaFim:true }).catch(()=>{}); return; }
+  el.innerHTML = `<div class="card guia-card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+      <div><div class="card-title" style="margin:0">🚀 Comece por aqui</div>
+        <div class="ld-s">${feitos} de ${passos.length} feitos · leva 2 minutos</div></div>
+      <button class="x-fechar" onclick="esconderGuia()" aria-label="Esconder">✕</button>
+    </div>
+    <div class="ld-prog" style="margin:10px 0 6px"><i style="width:${Math.round(feitos/passos.length*100)}%"></i></div>
+    ${passos.map((p,i)=>`<div class="guia-passo${p.ok?' ok':''}" ${p.ok?'':`onclick="${p.fn}"`}>
+      <div class="guia-n">${p.ok?'✓':i+1}</div>
+      <div style="flex:1;min-width:0"><div class="guia-t">${p.t}</div><div class="ld-s">${p.s}</div></div>
+      ${p.ok?'':'<div style="color:var(--text3)">›</div>'}</div>`).join('')}
+  </div>`;
+  el.style.display = 'block';
+}
+window.esconderGuia = function(){
+  confirmarAcao({ titulo:'Esconder o "Comece por aqui"?', textoBotao:'Esconder', msg:'Você pode fazer esses passos depois, quando quiser.',
+    onConfirm: ()=>{ salvarLemb({ guiaFim:true }).catch(()=>{}); document.getElementById('guia-inicio').style.display='none'; } });
+};
+
 // ── AVISO E TELA DE ASSINAR ────────────────────────────────────────────────
 function renderAvisoPlano(){
   const el = document.getElementById('aviso-plano');
@@ -4462,6 +4759,7 @@ window.abrirConfiguracoes = function(){
   document.getElementById('config-codigo').textContent = code;
   document.getElementById('config-email').textContent = auth.currentUser?.email || 'pelo código (sem e-mail)';
   renderProtecao();
+  renderConfigLembretes();
   document.getElementById('modal-config').classList.add('show');
   _syncTemaUI();
 }
@@ -5784,6 +6082,16 @@ html[data-theme="light"] .pd-card{box-shadow:0 1px 2px rgba(20,22,39,.04)}
 .parc-edit-btns button{flex:1;border:none;border-radius:10px;padding:9px 6px;font:600 12px 'Inter',sans-serif;cursor:pointer;background:var(--pri-grad);color:#fff}
 .parc-edit-btns button.perigo{background:transparent;color:var(--red);border:1px solid rgba(229,72,77,.35)}
 .link-parcelado{width:100%;background:none;border:none;color:var(--gold);font:600 13px 'Inter',sans-serif;padding:10px 0 2px;cursor:pointer;text-align:left}
+.x-fechar{background:none;border:none;color:var(--text3);font-size:14px;cursor:pointer;padding:4px 6px;font-family:inherit}
+.semana-linhas{display:grid;gap:6px;margin-top:10px;font-size:13px;color:var(--text2)}
+.guia-passo{display:flex;align-items:center;gap:10px;padding:9px 2px;border-top:1px solid var(--border);cursor:pointer}
+.guia-passo.ok{cursor:default;opacity:.6}
+.guia-passo.ok .guia-t{text-decoration:line-through}
+.guia-n{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;background:var(--surface2);color:var(--text2);flex-shrink:0}
+.guia-passo.ok .guia-n{background:var(--green);color:#fff}
+.guia-t{font-size:14px;font-weight:600;color:var(--text1)}
+.ordem-n{width:30px;height:30px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;background:var(--surface2);color:var(--text2);flex-shrink:0;margin-right:8px}
+.ordem-n.prim{background:var(--pri-grad);color:#fff}
 .comp-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px 12px 10px;margin-top:10px}
 .ld-h{display:flex;align-items:flex-start;gap:10px}
 .ld-h>div:first-child{flex:1;min-width:0}
@@ -6013,6 +6321,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 
       <!-- SALDO HERO -->
       <div id="aviso-plano" style="display:none"></div>
+      <div id="guia-inicio" style="display:none"></div>
       <div class="saldo-hero">
         <div class="saldo-label" id="saldo-label">Seu saldo do mês</div>
         <div class="saldo-valor" id="meu-saldo">R$ 0</div>
@@ -6051,6 +6360,10 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
       <div id="insights-mes" style="display:none"></div>
 
       <!-- BANNER PLANO (free / trial / pro vencido) -->
+
+      <!-- RESUMO DA SEMANA (segunda e terça) e DAS do MEI -->
+      <div id="resumo-semana" style="display:none"></div>
+      <div id="aviso-das" style="display:none"></div>
 
       <!-- ALERTA CONTAS A VENCER -->
       <div id="alerta-vencimento" style="display:none"></div>
@@ -6309,6 +6622,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
         </div>
       </div>
 
+      <div class="comp-card" id="cartao-card" style="display:none"></div>
       <div class="comp-card" id="parc-compromisso" style="display:none"></div>
 
       <div class="card" style="margin-top:8px">
@@ -6831,6 +7145,9 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
       <div style="font-size:11px;color:var(--text3);margin-top:4px">Para chamar outra pessoa para a conta de vocês</div>
       <div style="font-size:12px;color:var(--text2);margin-top:10px">Entrou como: <b id="config-email"></b></div>
     </div>
+
+    <!-- Lembretes: diário, DAS do MEI e cartão -->
+    <div id="config-lembretes" style="background:var(--surface2);border-radius:12px;padding:14px 16px;margin:8px 0;border:1px solid var(--border)"></div>
 
     <!-- E-mail e senha: contas antigas cadastram; quem não confirmou pode reenviar -->
     <div id="config-protecao" style="background:var(--surface2);border-radius:12px;padding:14px 16px;margin:8px 0;border:1px solid var(--gold-border)"></div>
