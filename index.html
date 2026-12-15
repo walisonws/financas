@@ -6128,7 +6128,7 @@ html[data-theme="light"] .comp-card{box-shadow:0 1px 2px rgba(20,22,39,.04)}
 .comp-m{font-size:10px;color:var(--text3)}
 .comp-livre{margin-top:8px;font-size:12px;color:var(--in);background:var(--green-bg);border-radius:10px;padding:7px 10px}
 /* Recebi / Gastei */
-.botoes-acao{padding:16px 0 6px}
+.botoes-acao{padding:4px 0 12px}
 .btn-grande{flex-direction:row;justify-content:center;gap:10px;padding:15px 12px;border-radius:16px;box-shadow:none}
 .btn-recebi{background:linear-gradient(135deg,#10b981 0%,#0f9d6e 100%);color:#fff;box-shadow:none}
 .btn-gastei{background:linear-gradient(135deg,#f0646a 0%,#e5484d 100%);color:#fff;box-shadow:none}
@@ -6321,6 +6321,20 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 
       <!-- SALDO HERO -->
       <div id="aviso-plano" style="display:none"></div>
+      <!-- BOTÕES GRANDES (no topo: o mais usado primeiro) -->
+      <div class="botoes-acao" id="botoes-acao">
+        <button class="btn-grande btn-recebi" onclick="abrirModal('in')">
+          <div class="btn-icon">💰</div>
+          <div class="btn-titulo">Recebi</div>
+          <div class="btn-sub">Lançar entrada</div>
+        </button>
+        <button class="btn-grande btn-gastei" onclick="abrirModal('out')">
+          <div class="btn-icon">💸</div>
+          <div class="btn-titulo">Gastei</div>
+          <div class="btn-sub">Lançar saída</div>
+        </button>
+      </div>
+
       <div id="guia-inicio" style="display:none"></div>
       <div class="saldo-hero">
         <div class="saldo-label" id="saldo-label">Seu saldo do mês</div>
@@ -6367,20 +6381,6 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 
       <!-- ALERTA CONTAS A VENCER -->
       <div id="alerta-vencimento" style="display:none"></div>
-
-      <!-- BOTÕES GRANDES -->
-      <div class="botoes-acao" id="botoes-acao">
-        <button class="btn-grande btn-recebi" onclick="abrirModal('in')">
-          <div class="btn-icon">💰</div>
-          <div class="btn-titulo">Recebi</div>
-          <div class="btn-sub">Lançar entrada</div>
-        </button>
-        <button class="btn-grande btn-gastei" onclick="abrirModal('out')">
-          <div class="btn-icon">💸</div>
-          <div class="btn-titulo">Gastei</div>
-          <div class="btn-sub">Lançar saída</div>
-        </button>
-      </div>
 
       <!-- RESERVAS: emergência e dinheiro em espécie -->
       <div id="card-reservas" class="card" style="margin-bottom:12px"></div>
