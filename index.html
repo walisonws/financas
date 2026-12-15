@@ -2310,13 +2310,21 @@ function renderInsightsMes(target){
     </div>`;
   }
 
-  // Gastinhos que somam
+  // Gastos que se repetem (o cartão todo abre a lista dos repetidos)
   const gs = gastinhosDoMes(pidFn).slice(0,3);
-  if(gs.length){
+  const repet = {};
+  filtrarMes(_dados.gastos).filter(x=>pidFn(x.pid)).forEach(x=>{
+    const k = normalizarTxt(x.nome||'').trim(); if(!k) return;
+    const r = repet[k] = repet[k] || {n:0,total:0}; r.n++; r.total += Number(x.valor)||0;
+  });
+  const reps = Object.values(repet).filter(r=>r.n>=2);
+  if(reps.length){
     const cats = getAllCats();
     const h = new Date(), atual = ehMesAtualAtivo(), dia = h.getDate(), fimMes = new Date(h.getFullYear(),h.getMonth()+1,0).getDate();
-    html += `<div class="ins-bloco">
-      <div class="ins-t">💸 Gastinhos que somam</div>
+    const nRep = reps.length, totRep = reps.reduce((a,r)=>a+r.total,0), vezes = reps.reduce((a,r)=>a+r.n,0);
+    html += `<div class="ins-bloco gm-cartao" onclick="abrirGastosMes('rep')">
+      <div class="ins-t">🔁 Gastos que se repetem</div>
+      <div class="ins-s">${nRep} gasto${nRep!==1?'s':''} ${nRep!==1?'se repetiram':'se repetiu'} este mês (${vezes} lançamentos) · <b>${fmt0(totRep)}</b></div>
       ${gs.map(g=>{
         const proj = atual && dia>=7 && dia<fimMes ? g.total/dia*fimMes : 0;
         return `<div class="ins-row">
@@ -2324,7 +2332,7 @@ function renderInsightsMes(target){
           <div class="ins-nome"><b>${esc(g.nome)}</b><small>${g.n}x este mês${proj>g.total+1?` · no ritmo, ~${fmt0(proj)} no mês`:''}</small></div>
           <span class="ins-val">${fmt0(g.total)}</span>
         </div>`;}).join('')}
-      <button class="gm-link" onclick="abrirGastosMes('nome')">Ver todos os gastos repetidos ›</button>
+      <div class="gm-ver">Ver todos que se repetem ›</div>
     </div>`;
   }
 
@@ -2332,9 +2340,9 @@ function renderInsightsMes(target){
   el.style.display = html ? '' : 'none';
 }
 // ── GASTOS DO MÊS: todos os gastos, juntos por nome (repetidos primeiro) ou dia a dia ──
-let _gmAba = 'nome', _gmAberto = null, _gmGrupos = [];
+let _gmAba = 'rep', _gmAberto = null, _gmGrupos = [];
 window.abrirGastosMes = function(aba){
-  _gmAba = aba || 'nome'; _gmAberto = null;
+  _gmAba = aba || 'rep'; _gmAberto = null;
   renderGastosMes();
   document.getElementById('modal-gastos').classList.add('show');
 };
@@ -2383,6 +2391,21 @@ function renderGastosMes(){
         <div class="ins-nome"><b>${esc(t.nome||'Gasto')}</b><small>${donoTag(t.pid)}${esc(t.cat||'')}</small></div>
         <span class="ins-val">${fmt(t.valor||0)}</span></div>`;
     });
+    return;
+  }
+
+  if(_gmAba==='rep'){
+    el.innerHTML = rep.length
+      ? `<div class="gm-sec">${rep.length} gasto${rep.length!==1?'s':''} que se repete${rep.length!==1?'m':''} <span>${fmt(totRep)}</span></div>` +
+        rep.map(g=>{
+          const c = cats[g.cat]||{}, n = g.itens.length;
+          return `<div class="gm-bloco">
+            <div class="ins-row"><span class="ins-em">${esc(c.emoji||'📦')}</span>
+              <div class="ins-nome"><b>${esc(g.nome)}</b><small>${n}x no mês · média ${fmt(g.total/n)}</small></div>
+              <span class="ins-val">${fmt(g.total)}</span></div>
+            <div class="gm-det">${g.itens.map(linhaItem).join('')}</div></div>`;
+        }).join('')
+      : '<div class="empty" style="padding:20px;text-align:center;color:var(--text3)">Nenhum gasto se repetiu ainda neste mês.<br>Quando você lançar o mesmo gasto 2 vezes, ele aparece aqui.</div>';
     return;
   }
 
@@ -6096,8 +6119,11 @@ body{-webkit-font-smoothing:antialiased}
 .ins-nome b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ins-nome small{font-size:11px;color:var(--text3)}
 .ins-val{font-weight:700;color:var(--red);font-size:14px}
-.gm-link{background:none;border:none;color:var(--gold);font:inherit;font-size:12px;font-weight:700;padding:6px 0 0;cursor:pointer;text-align:left}
 .gm-botao{display:block;width:100%;margin-top:8px;background:var(--surface2);border:1px solid var(--border);color:var(--text1);font:inherit;font-size:13px;font-weight:600;padding:11px;border-radius:12px;cursor:pointer}
+.gm-cartao{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.gm-cartao:active{opacity:.75}
+.gm-ver{margin-top:8px;text-align:center;background:var(--gold-bg);border:1px solid var(--gold-border);color:var(--gold);font-size:13px;font-weight:700;padding:10px;border-radius:12px}
+.gm-bloco{margin-bottom:6px}
 .gm-sec{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.3px;margin:14px 0 4px}
 .gm-sec span{text-transform:none;color:var(--text3);font-weight:600}
 .gm-row{border-bottom:1px solid var(--border)}
@@ -6875,7 +6901,8 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
     <div class="modal-titulo" style="color:var(--red)">💸 Gastos do mês</div>
     <div class="modal-sub" id="gm-sub"></div>
     <div class="resumo-period" style="display:flex;gap:4px;background:var(--surface2);padding:4px;border-radius:12px;margin:8px 0 4px">
-      <button class="resumo-period-btn active" data-gm="nome" onclick="gmAba('nome')">Por nome</button>
+      <button class="resumo-period-btn active" data-gm="rep" onclick="gmAba('rep')">Repetidos</button>
+      <button class="resumo-period-btn" data-gm="nome" onclick="gmAba('nome')">Por nome</button>
       <button class="resumo-period-btn" data-gm="dia" onclick="gmAba('dia')">Dia a dia</button>
     </div>
     <div id="gm-lista" class="rev-lista"></div>

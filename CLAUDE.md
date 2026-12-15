@@ -85,7 +85,8 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   - **Limite de pessoas**: `LIMITE_PESSOAS = 4` (Casal/Família); `info.limitePessoas` muda por conta. Só o app confere (as regras não).
 - **Gastinhos que somam**: mesma descrição 4x+ no mês, média ≤ R$ 80, total ≥ R$ 60; aviso ao lançar.
 - **Gastos do mês** (15/12/2026, `abrirGastosMes`, modal `#modal-gastos`): todos os gastos do mês juntos por nome
-  (repetidos 2x+ primeiro, toque abre cada lançamento) ou dia a dia. Abre pelo cartão Gastinhos e pelo botão
+  (abas Repetidos, Por nome e Dia a dia). O cartão "Gastos que se repetem" da home é todo clicável e abre na aba Repetidos;
+  aparece sempre que algum gasto se repetiu 2x+. Também abre e pelo botão
   "Ver todos os gastos do mês" embaixo das últimas movimentações. Botões Recebi/Gastei ficam no topo da home (14/12).
 
 ## Decisões do casal (não refazer)
