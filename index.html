@@ -1384,8 +1384,8 @@ function renderMeu(){
   if(hojeWrap){
     const hj = new Date();
     const ehMesAtual = mesAtivoYear===hj.getFullYear() && mesAtivoIdx===hj.getMonth();
-    if(modoApp !== 'solo' && ehMesAtual && membros.length){
-      const pessoas = isTodos ? membros : [membro];
+    if(modoApp !== 'solo' && ehMesAtual && isTodos && membros.length > 1){
+      const pessoas = membros;
       const hojeStr = hj.toDateString();
       const ganhosMes = filtrarMes(_dados.ganhos);
       document.getElementById('hoje-dia').textContent = hj.toLocaleDateString('pt-BR',{weekday:'long', day:'numeric'});
@@ -1414,46 +1414,6 @@ function renderMeu(){
 
   // BOTÕES — mostrar se for o próprio perfil OU visão Todos (lança no próprio)
   document.getElementById('botoes-acao').style.display = (isEu || isTodos) ? 'grid' : 'none';
-
-  // ONDE MAIS GASTA — top 3
-  const catCard = document.getElementById('card-cats');
-  const todosGastos = [...gastos, ...fixosPagos.map(f=>({...f, cat:f.cat||'Outros', nome:f.nome}))];
-  if(todosGastos.length > 0){
-    const catTotais = {};
-    todosGastos.forEach(g=>{ const c=g.cat||'Outros'; catTotais[c]=(catTotais[c]||0)+(g.valor||0); });
-    const sorted = Object.entries(catTotais).sort((a,b)=>b[1]-a[1]);
-    const totalCats = sorted.reduce((a,b)=>a+b[1],0);
-    const top3 = sorted.slice(0,3);
-    const maxVal = top3[0][1];
-    const allCats = getAllCats();
-
-    document.getElementById('cats-lista').innerHTML = top3.map(([cat, val])=>{
-      const info = allCats[cat] || {emoji:'💼', color:'#8a7d65'};
-      const pct  = Math.round(val/totalCats*100);
-      const wid  = Math.round(val/maxVal*100);
-      return `
-        <div class="gasto-cat-item">
-          <div class="gasto-cat-icon" style="background:${info.color}1f;color:${info.color}">${esc(info.emoji)}</div>
-          <div class="gasto-cat-info">
-            <div class="gasto-cat-nome">${esc(cat)}</div>
-            <div class="gasto-bar-wrap"><div class="gasto-bar" style="width:${wid}%;background:linear-gradient(90deg,${info.color},${info.color}aa)"></div></div>
-          </div>
-          <div class="gasto-cat-right">
-            <div class="gasto-cat-valor">${fmt(val)}</div>
-            <div class="gasto-cat-pct">${pct}% dos gastos</div>
-          </div>
-        </div>`;
-    }).join('');
-
-    const topCat = sorted[0];
-    const economia = Math.round(topCat[1]*0.2);
-    document.getElementById('cats-dica').innerHTML =
-      `💡 Cortando 20% em <strong style="color:var(--gold)">${esc(topCat[0])}</strong> você economiza <strong style="color:var(--green)">${fmt(economia)}/mês</strong>`;
-
-    catCard.style.display = 'block';
-  } else {
-    catCard.style.display = 'none';
-  }
 
   // ALERTA CONTAS A VENCER (Pro)
   const alertaEl = document.getElementById('alerta-vencimento');
@@ -1844,15 +1804,12 @@ function renderCofrinho(){
   if(!cont) return;
   const c = _cofrinho;
   if(!c || !c.alvo){
-    cont.innerHTML = `
-      <div class="cofre-novo" onclick="abrirCofrinhoConfig('novo')">
-        <span class="cofre-novo-ic">🐷</span>
-        <div><div class="cofre-novo-t">Criar um cofrinho</div>
-        <div class="cofre-novo-s">Junte dinheiro pra uma meta</div></div>
-        <span style="margin-left:auto;color:var(--gold);font-size:22px">＋</span>
-      </div>`;
+    cont.innerHTML = ''; cont.style.display = 'none';
+    if(typeof renderReservas === 'function') renderReservas();
     return;
   }
+  cont.style.display = '';
+  if(typeof renderReservas === 'function') renderReservas();
   const guardado = c.guardado || 0;
   const pct = Math.min(100, Math.round((guardado / c.alvo) * 100));
   const completo = guardado >= c.alvo;
@@ -2339,6 +2296,34 @@ function renderInsightsMes(target){
   el.innerHTML = html ? `<div class="pd-card ins-card">${html}</div>` : '';
   el.style.display = html ? '' : 'none';
 }
+// ── AVISOS: um espaço só na home, um aviso de cada vez (arrasta para o lado) ──
+function atualizarAvisos(){
+  const box = document.getElementById('avisos'), trilho = document.getElementById('avisos-trilho');
+  if(!box || !trilho) return;
+  const vis = [...trilho.children].filter(c=>c.style.display!=='none' && c.innerHTML.trim());
+  box.style.display = vis.length ? '' : 'none';
+  const dots = document.getElementById('avisos-dots');
+  const largura = trilho.clientWidth || 1;
+  const atual = Math.max(0, Math.min(vis.length-1, Math.round(trilho.scrollLeft / largura)));
+  // A altura acompanha o aviso que está na tela (sem buraco embaixo dos avisos curtos)
+  if(vis[atual]) trilho.style.height = vis[atual].offsetHeight + 'px';
+  if(vis.length < 2){ dots.innerHTML = ''; return; }
+  dots.innerHTML = vis.map((_,i)=>`<i class="${i===atual?'on':''}" onclick="irAviso(${i})"></i>`).join('');
+}
+window.irAviso = function(i){
+  const trilho = document.getElementById('avisos-trilho');
+  trilho.scrollTo({left: i * trilho.clientWidth, behavior:'smooth'});
+};
+(function(){
+  const trilho = document.getElementById('avisos-trilho');
+  if(!trilho) return;
+  let t = null;
+  const agendar = ()=>{ clearTimeout(t); t = setTimeout(atualizarAvisos, 30); };
+  new MutationObserver(agendar).observe(trilho, {subtree:true, childList:true, attributes:true, attributeFilter:['style']});
+  trilho.addEventListener('scroll', agendar, {passive:true});
+  addEventListener('resize', agendar);
+})();
+
 // ── GASTOS DO MÊS: todos os gastos, juntos por nome (repetidos primeiro) ou dia a dia ──
 let _gmAba = 'rep', _gmAberto = null, _gmGrupos = [];
 window.abrirGastosMes = function(aba){
@@ -2486,14 +2471,19 @@ function renderReservas(){
   const isTodos = modoApp !== 'solo' && (!membroAtivo || membroAtivo === 'todos');
   const pid = isTodos ? null : (modoApp==='solo' ? meuPerfil : membroAtivo);
   const podeMexer = isTodos || pid === meuPerfil;
+  const curto = {emergencia:'Reserva', especie:'Espécie'};
+  const temCofre = !!(_cofrinho && _cofrinho.alvo);
   cont.innerHTML = `
-    <div class="res-h"><span>Minhas reservas</span>${isTodos?'<small>de vocês dois</small>':''}</div>
-    <div class="res-grid">${Object.entries(RESERVAS).map(([tipo,r])=>`
+    <div class="res-h"><span>Guardado</span>${isTodos?'<small>de vocês</small>':''}</div>
+    <div class="res-grid${temCofre?'':' tres'}">${Object.entries(RESERVAS).map(([tipo,r])=>`
       <div class="res-tile" ${podeMexer?`onclick="abrirReserva('${tipo}')"`:''}>
-        <div class="res-ic">${r.emoji}</div>
-        <div class="res-n">${r.nome}</div>
+        <div class="res-n"><span class="res-ic">${r.emoji}</span>${curto[tipo]||r.nome}</div>
         <div class="res-v">${fmt(reservaDe(tipo, pid))}</div>
-      </div>`).join('')}
+      </div>`).join('')}${temCofre ? '' : `
+      <div class="res-tile res-novo" onclick="abrirCofrinhoConfig('novo')">
+        <div class="res-n"><span class="res-ic">🐷</span>Cofrinho</div>
+        <div class="res-v">＋ Criar</div>
+      </div>`}
     </div>`;
 }
 
@@ -3865,6 +3855,7 @@ function renderLimitesCat(elId){
       <button class="lim-add" onclick="abrirLimiteCat()">＋ Limite</button>
     </div>
     ${linhas || '<div class="dsem-sub" style="margin:4px 0 0">Ex.: Alimentação até R$ 800 no mês. Vale pro casal todo.</div>'}
+    <button class="lim-meta" onclick="definirMeta()">🎯 ${_metaMensal>0 ? 'Meta de gastos do mês: '+fmt(_metaMensal)+' · editar' : 'Definir uma meta de gastos para o mês'} ›</button>
   </div>`;
 }
 let _limiteCatSel = null;
@@ -4733,10 +4724,10 @@ function renderGuia(){
       <button class="x-fechar" onclick="esconderGuia()" aria-label="Esconder">✕</button>
     </div>
     <div class="ld-prog" style="margin:10px 0 6px"><i style="width:${Math.round(feitos/passos.length*100)}%"></i></div>
-    ${passos.map((p,i)=>`<div class="guia-passo${p.ok?' ok':''}" ${p.ok?'':`onclick="${p.fn}"`}>
-      <div class="guia-n">${p.ok?'✓':i+1}</div>
-      <div style="flex:1;min-width:0"><div class="guia-t">${p.t}</div><div class="ld-s">${p.s}</div></div>
-      ${p.ok?'':'<div style="color:var(--text3)">›</div>'}</div>`).join('')}
+    ${passos.map((p,i)=>({p,i})).filter(x=>!x.p.ok).slice(0,1).map(({p,i})=>`<div class="guia-passo" onclick="${p.fn}">
+      <div class="guia-n">${i+1}</div>
+      <div style="flex:1;min-width:0"><div class="guia-t">Próximo: ${p.t}</div><div class="ld-s">${p.s}</div></div>
+      <div style="color:var(--text3)">›</div></div>`).join('')}
   </div>`;
   el.style.display = 'block';
 }
@@ -4989,18 +4980,7 @@ function renderMeta(){
   const el = document.getElementById('card-meta');
   if(!el) return;
 
-  if(_metaMensal <= 0){
-    el.innerHTML = `<div onclick="definirMeta()" style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:2px 0">
-      <span style="font-size:22px">🎯</span>
-      <div>
-        <div style="font-size:13px;font-weight:600;color:var(--text2)">Definir meta de gastos</div>
-        <div style="font-size:11px;color:var(--text3);margin-top:1px">Toque para definir um limite mensal</div>
-      </div>
-      <span style="margin-left:auto;color:var(--gold);font-size:18px">›</span>
-    </div>`;
-    el.style.display = 'block';
-    return;
-  }
+  if(_metaMensal <= 0){ el.innerHTML=''; el.style.display='none'; return; }
 
   const target = membroAtivo || meuPerfil;
   const isTodos = target === 'todos';
@@ -5019,6 +4999,7 @@ function renderMeta(){
   else if(pct >= 80){ cor = 'var(--orange)'; bgCor = 'rgba(249,115,22,0.08)'; msg = `⚠️ Quase no limite — faltam ${fmt(restante)}`; }
   else if(pct >= 50){ cor = 'var(--gold)'; bgCor = 'rgba(124,58,237,0.08)'; msg = `💡 Metade da meta usada`; }
 
+  el.style.display = 'block';
   el.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
       <div style="display:flex;align-items:center;gap:7px">
@@ -5173,10 +5154,23 @@ html[data-theme="light"]{
 .res-h{display:flex;align-items:baseline;justify-content:space-between;font-size:13px;font-weight:800;color:var(--text);margin-bottom:10px}
 .res-h small{font-size:11px;font-weight:500;color:var(--text3)}
 .res-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.res-tile{background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:12px;cursor:pointer}
-.res-ic{font-size:22px;line-height:1}
-.res-n{font-size:11px;font-weight:600;color:var(--text2);margin-top:6px}
-.res-v{font-size:17px;font-weight:800;color:var(--text);margin-top:2px}
+.res-grid.tres{grid-template-columns:1fr 1fr 1fr}
+.res-tile{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:9px 10px;cursor:pointer;min-width:0}
+.res-ic{font-size:14px;line-height:1;margin-right:4px}
+.res-n{font-size:11px;font-weight:600;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.res-v{font-size:15px;font-weight:800;color:var(--text);margin-top:3px;white-space:nowrap}
+.res-novo{border-style:dashed;border-color:var(--gold-border)}
+.res-novo .res-v{color:var(--gold);font-size:13px}
+.avisos{margin-bottom:12px}
+.avisos-trilho{transition:height .25s;display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;align-items:flex-start;-webkit-overflow-scrolling:touch}
+.avisos-trilho::-webkit-scrollbar{display:none}
+.avisos-trilho > *{flex:0 0 100%;scroll-snap-align:start;margin:0 !important;min-width:0}
+.avisos-trilho > * > *{margin-top:0 !important;margin-bottom:0 !important}
+.avisos-dots{display:flex;justify-content:center;gap:6px;margin-top:8px}
+.avisos-dots:empty{display:none}
+.avisos-dots i{width:6px;height:6px;border-radius:3px;background:var(--border2);cursor:pointer;transition:.2s}
+.avisos-dots i.on{width:18px;background:var(--gold)}
+.lim-meta{display:block;width:100%;margin-top:12px;background:var(--surface2);border:1px solid var(--border);color:var(--text1);font:inherit;font-size:13px;font-weight:600;padding:10px;border-radius:12px;cursor:pointer;text-align:left}
 .res-destinos{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .res-destinos .cofre-quem-op{flex:none;width:100%;justify-content:flex-start;padding:12px 14px}
 #res-modos{display:flex}
@@ -6444,7 +6438,6 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
         </button>
       </div>
 
-      <div id="guia-inicio" style="display:none"></div>
       <div class="saldo-hero">
         <div class="saldo-label" id="saldo-label">Seu saldo do mês</div>
         <div class="saldo-valor" id="meu-saldo">R$ 0</div>
@@ -6480,25 +6473,25 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 
       <!-- PLANO DO DIA: meta de hoje, pode gastar hoje, fechar o dia -->
       <div id="plano-dia" style="display:none"></div>
-      <div id="insights-mes" style="display:none"></div>
 
-      <!-- BANNER PLANO (free / trial / pro vencido) -->
+      <!-- AVISOS: um espaço só, um aviso de cada vez (passa para o lado) -->
+      <div class="avisos" id="avisos" style="display:none">
+        <div class="avisos-trilho" id="avisos-trilho">
+          <div id="alerta-vencimento" style="display:none"></div>
+          <div id="aviso-das" style="display:none"></div>
+          <div id="guia-inicio" style="display:none"></div>
+          <div id="resumo-semana" style="display:none"></div>
+          <div id="insights-mes" style="display:none"></div>
+        </div>
+        <div class="avisos-dots" id="avisos-dots"></div>
+      </div>
 
-      <!-- RESUMO DA SEMANA (segunda e terça) e DAS do MEI -->
-      <div id="resumo-semana" style="display:none"></div>
-      <div id="aviso-das" style="display:none"></div>
+      <!-- META MENSAL (só aparece se a pessoa definiu; definir fica no Resumo) -->
+      <div id="card-meta" class="card card-gold" style="display:none;margin-bottom:12px"></div>
 
-      <!-- ALERTA CONTAS A VENCER -->
-      <div id="alerta-vencimento" style="display:none"></div>
-
-      <!-- RESERVAS: emergência e dinheiro em espécie -->
+      <!-- GUARDADO: reservas + cofrinho numa linha -->
       <div id="card-reservas" class="card" style="margin-bottom:12px"></div>
-
-      <!-- COFRINHO / META DE ECONOMIA -->
       <div id="card-cofrinho" style="margin-bottom:12px"></div>
-
-      <!-- META MENSAL -->
-      <div id="card-meta" class="card card-gold" style="display:block;margin-bottom:12px"></div>
 
       <!-- EXPANDIDO ENTROU/SAIU -->
       <div id="card-entrou-expandido" style="display:none">
@@ -6521,15 +6514,6 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
           <div class="empty-state-icon">💡</div>
           <div class="empty-state-titulo">Tudo começa aqui</div>
           <div class="empty-state-sub">Toque em <strong>Recebi</strong> pra lançar<br>sua primeira entrada do mês</div>
-        </div>
-      </div>
-
-      <!-- ONDE MAIS GASTA -->
-      <div id="card-cats" style="display:none">
-        <div class="section-titulo">🔍 Onde mais gasta <span class="pill">Top 3</span></div>
-        <div class="gastos-card">
-          <div id="cats-lista"></div>
-          <div class="gasto-dica" id="cats-dica"></div>
         </div>
       </div>
 

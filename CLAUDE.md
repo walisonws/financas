@@ -86,8 +86,15 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
 - **Gastinhos que somam**: mesma descrição 4x+ no mês, média ≤ R$ 80, total ≥ R$ 60; aviso ao lançar.
 - **Gastos do mês** (15/12/2026, `abrirGastosMes`, modal `#modal-gastos`): todos os gastos do mês juntos por nome
   (abas Repetidos, Por nome e Dia a dia). O cartão "Gastos que se repetem" da home é todo clicável e abre na aba Repetidos;
-  aparece sempre que algum gasto se repetiu 2x+. Também abre e pelo botão
+  aparece sempre que algum gasto se repetiu 2x+. Também abre pelo botão
   "Ver todos os gastos do mês" embaixo das últimas movimentações. Botões Recebi/Gastei ficam no topo da home (14/12).
+- **Home enxuta (16/12/2026, etapa 1 da polida)**: ordem = Recebi/Gastei → saldo → meta de hoje → **avisos** → meta de
+  gastos (só se definida) → **Guardado** → últimas movimentações. Avisos (`#avisos-trilho`: contas vencendo, DAS, Comece
+  por aqui, semana passada, gastos que se repetem) ficam num espaço só que passa para o lado (`atualizarAvisos`, observa os
+  filhos sozinho). "Guardado" (`renderReservas`) = Reserva, Espécie e quadrinho "Cofrinho + Criar" (o cartão grande do
+  cofrinho só aparece se existir). "Onde mais gasta" saiu da home (está no Resumo); "Definir meta" foi para Resumo › Limites.
+  Cartão "Hoje" só na visão Todos com 2+ pessoas. Comece por aqui mostra só o próximo passo.
+  Próximas etapas combinadas: aba **Lançamentos** (extrato único com filtros) e juntar **Resumo + Histórico**; um estilo só de título/cartão.
 
 ## Decisões do casal (não refazer)
 - **Não** querem forma de pagamento (Pix/dinheiro/cartão).
