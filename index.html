@@ -79,11 +79,12 @@ let _cofreVerTodas = false;
 let mesAtivoIdx  = now.getMonth();
 
 // ── ASSINATURA (decidido em 06/12/2026) ─────────────────────────────────────
-// Conta nova: 30 dias de teste. Depois, só o plano ANUAL, pago pelo link do Mercado Pago;
-// o dono confere o pagamento e libera no painel (+1 ano). Sem pagar: vê tudo, mas não lança.
+// Conta nova: 30 dias de teste. Depois, PAGAMENTO ÚNICO de R$ 67 (acesso para sempre), combinado pelo WhatsApp;
+// o dono confere o pagamento e libera no painel ("Pagou R$ 67" → vitalício). Sem pagar: vê tudo, mas não lança.
+// (decidido em 15/12/2026; antes era plano anual)
 // Quem já usava o app antes disso continua de graça para sempre.
 const TESTE_DIAS = 30;
-const PRECO_ANUAL = 'R$ 67,00';  // ← valor do plano de 1 ano (decidido em 06/12/2026)
+const PRECO_ANUAL = 'R$ 67,00';  // ← valor do PAGAMENTO ÚNICO (nome antigo da constante; não é mais anual)
 const LINK_MERCADO_PAGO = '';    // ← link de pagamento do Mercado Pago (Cobrar → Link de pagamento)
 const WHATSAPP_DONO = '5585991053816';
 const CONTAS_ANTIGAS_ATE = 1796608971000; // contas criadas antes disso: grátis para sempre
@@ -5193,10 +5194,10 @@ function renderAvisoPlano(){
   const el = document.getElementById('aviso-plano');
   if(!el) return;
   const i = _info || {}, dias = diasDePlano();
-  let txt = '', cls = '', btn = 'Assinar';
+  let txt = '', cls = '', btn = 'Liberar';
   if(i.plano==='vitalicio' || !i.plano || contaAntiga()){ el.style.display='none'; return; }
   if(!isPro()){ cls='fim'; txt = i.plano==='trial'
-      ? '🔒 <b>Seu teste grátis acabou.</b> Seus números continuam aqui; para lançar, assine.'
+      ? '🔒 <b>Seu teste grátis acabou.</b> Seus números continuam aqui; para lançar, libere o app (pagamento único).'
       : '🔒 <b>Seu plano venceu.</b> Seus números continuam aqui; para lançar, renove.';
     if(i.plano!=='trial') btn='Renovar'; }
   else if(i.plano==='trial' && dias <= 7) txt = `🎁 Seu teste grátis acaba em <b>${dias} dia${dias===1?'':'s'}</b>`;
@@ -5209,18 +5210,18 @@ window.abrirAssinar = function(motivo){
   const fim = !isPro();
   document.getElementById('ass-titulo').textContent = motivo==='lancar'
     ? ((_info||{}).plano==='trial' ? 'Seu teste grátis acabou' : 'Seu plano venceu')
-    : 'Assine o Provifin';
+    : 'Libere o Provifin';
   document.getElementById('ass-sub').innerHTML = (fim ? 'Seus lançamentos estão todos guardados e você continua vendo tudo. ' : '')
-    + `Para continuar lançando, assine o plano de 1 ano${PRECO_ANUAL ? ` por <b>${PRECO_ANUAL}</b>` : ''}.`;
+    + `Para continuar lançando, libere o Provifin${PRECO_ANUAL ? ` por <b>${PRECO_ANUAL}</b>` : ''}, <b>pagamento único</b>: paga uma vez e usa para sempre.`;
   document.getElementById('ass-codigo').textContent = grupoCode || '';
   const zap = `https://wa.me/${WHATSAPP_DONO}?text=` + encodeURIComponent(
-    `Oi! ${LINK_MERCADO_PAGO ? 'Paguei' : 'Quero assinar'} o Provifin (1 ano).\nNome: ${meuNome||'-'}\nCódigo: ${grupoCode||'-'}`);
+    `Oi! ${LINK_MERCADO_PAGO ? 'Paguei' : 'Quero liberar'} o Provifin (pagamento único de ${PRECO_ANUAL}).\nNome: ${meuNome||'-'}\nCódigo: ${grupoCode||'-'}`);
   const pagar = document.getElementById('ass-pagar');
   pagar.style.display = LINK_MERCADO_PAGO ? 'block' : 'none';
   pagar.href = LINK_MERCADO_PAGO || '#';
   const z = document.getElementById('ass-zap');
   z.href = zap;
-  z.textContent = LINK_MERCADO_PAGO ? '✅ Já paguei — avisar no WhatsApp' : '💬 Assinar pelo WhatsApp';
+  z.textContent = LINK_MERCADO_PAGO ? '✅ Já paguei — avisar no WhatsApp' : '💬 Liberar pelo WhatsApp';
   document.getElementById('modal-assinar').classList.add('show');
 }
 window.fecharAssinar = function(){ _fecharOverlay('modal-assinar'); };
@@ -7813,7 +7814,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
     <div style="background:linear-gradient(135deg,rgba(34,197,94,0.12),rgba(34,197,94,0.04));border:1px solid rgba(34,197,94,0.3);border-radius:14px;padding:16px;margin-bottom:14px;text-align:center">
       <div style="font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:var(--green);margin-bottom:4px;font-weight:700">🎁 Você ganhou</div>
       <div style="font-size:26px;font-weight:800;color:var(--text1);letter-spacing:-0.5px">30 dias grátis</div>
-      <div style="font-size:12px;color:var(--text2);margin-top:4px">Tudo liberado pra você explorar. Depois, é só assinar o plano de 1 ano.</div>
+      <div style="font-size:12px;color:var(--text2);margin-top:4px">Tudo liberado pra você explorar. Depois, é só pagar uma vez R$ 67 e usar para sempre.</div>
     </div>
 
     <button class="modal-btn modal-btn-confirm in" style="width:100%" onclick="fecharWelcome()">Começar a usar →</button>

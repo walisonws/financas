@@ -126,7 +126,10 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   gravada ao sair da tela (`_gravarCacheAgora`) e, ao abrir, só trocada quando ganhos, gastos, fixos e caixa chegaram
   (`_receberDados`). "Pode gastar hoje" virou **Limite planejado**; com saldo do mês negativo ou conta atrasada vira aviso
   "Segure os gastos". Banner de instalar reserva espaço no fim da rolagem (`--banner-espaco`). "Ver todos (N)" = total do mês.
-  Oferta: ainda `PRECO_ANUAL` = R$ 67,00 por ano e `LINK_MERCADO_PAGO` vazio (botão vai ao WhatsApp) — dono vai confirmar.
+- **Oferta (15/12/2026)**: **pagamento único de R$ 67** (acesso para sempre), depois dos 30 dias grátis. Por enquanto
+  **só pelo WhatsApp** (`LINK_MERCADO_PAGO` vazio de propósito: a taxa do link do MP comia ~R$ 14). `PRECO_ANUAL` guarda o
+  valor (nome antigo). No painel, **"✅ Pagou R$ 67"** (`marcarPagou`) = `plano:'vitalicio'` + `info.pagoEm`; o quadro
+  "Já entrou" soma os `pagoEm`. "👑 Grátis p/ sempre" continua para presentes (sem `pagoEm`).
 
 ## Backups
 - **backup-antes-do-jogo-2026-12-15** (tag no Git, commit f584c2f): app como estava antes das ideias de jogo/gamificação.

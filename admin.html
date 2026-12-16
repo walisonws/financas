@@ -188,7 +188,7 @@ a{color:var(--gold);}
     <div class="stats">
       <div class="stat"><div class="stat-l">Contas</div><div class="stat-v" id="s-total">–</div><div class="stat-s" id="s-total-s"></div></div>
       <div class="stat"><div class="stat-l">Pagantes</div><div class="stat-v" style="color:var(--green)" id="s-pag">–</div><div class="stat-s" id="s-pag-s"></div></div>
-      <div class="stat"><div class="stat-l">Por mês</div><div class="stat-v" style="color:var(--gold-light)" id="s-fat">–</div><div class="stat-s" id="s-fat-s"></div></div>
+      <div class="stat"><div class="stat-l">Já entrou</div><div class="stat-v" style="color:var(--gold-light)" id="s-fat">–</div><div class="stat-s" id="s-fat-s"></div></div>
       <div class="stat"><div class="stat-l">Usaram (7 dias)</div><div class="stat-v" id="s-uso">–</div><div class="stat-s" id="s-uso-s"></div></div>
     </div>
 
@@ -244,7 +244,7 @@ const app  = initializeApp(firebaseConfig);
 const db   = getDatabase(app);
 const auth = getAuth(app);
 
-const PRECO_MENSAL = 9.90;
+const PRECO_UNICO = 67;   // pagamento único (desde 15/12/2026): libera para sempre
 const DIA = 86400000;
 const VITALICIO_ATE = () => Date.now() + 99*365*DIA;
 
@@ -403,7 +403,7 @@ const CONTAS_ANTIGAS_ATE = 1796608971000;
 function statusDe(g){
   const v = g?.info?.validoAte || 0, p = g?.info?.plano, agora = Date.now();
   const dias = Math.ceil((v-agora)/DIA);
-  if(p === 'vitalicio') return { tipo:'vitalicio', txt:'Vitalício', cls:'t-roxo', paga:true };
+  if(p === 'vitalicio') return { tipo:'vitalicio', txt: g?.info?.pagoEm ? 'Pago · para sempre' : 'Vitalício', cls: g?.info?.pagoEm ? 't-verde' : 't-roxo', paga:true };
   const criado = g?.info?.criado;
   if(!criado || criado < CONTAS_ANTIGAS_ATE) return { tipo:'vitalicio', txt:'Antiga · grátis', cls:'t-roxo', paga:true };
   if(!p && !v)          return { tipo:'sem-plano', txt:'Sem plano', cls:'t-cinza', paga:false };
@@ -493,9 +493,9 @@ function cartao(c, opts={}){
     </div>
     ${opts.acoes ? `<div class="c-acoes">${opts.acoes}</div>` : `
     <div class="c-acoes">
+      <button class="ac verde" onclick="marcarPagou('${esc(c.cod)}')">✅ Pagou ${fmtR(PRECO_UNICO)}</button>
       <button class="ac verde" onclick="renovar('${esc(c.cod)}',30)">+30 dias</button>
-      <button class="ac verde" onclick="renovar('${esc(c.cod)}',365)">+1 ano</button>
-      <button class="ac roxo" onclick="darVitalicio('${esc(c.cod)}')">👑 Vitalício</button>
+      <button class="ac roxo" onclick="darVitalicio('${esc(c.cod)}')">👑 Grátis p/ sempre</button>
       <a class="ac zap" href="https://wa.me/?text=${zap}" target="_blank" rel="noopener">💬</a>
       <button class="ac" onclick="abrirDetalhes('${esc(c.cod)}')">Detalhes</button>
     </div>`}
@@ -507,7 +507,8 @@ window.render = function(){
   const lista = todas();
 
   // números
-  const pag = lista.filter(c=>c.st.tipo==='ativo'||c.st.tipo==='vencendo').length;
+  const pag = lista.filter(c=>c.g?.info?.pagoEm || c.st.tipo==='ativo' || c.st.tipo==='vencendo').length;
+  const compras = lista.filter(c=>c.g?.info?.pagoEm);
   const trial = lista.filter(c=>c.st.tipo==='trial').length;
   const vit = lista.filter(c=>c.st.tipo==='vitalicio').length;
   const venc = lista.filter(c=>c.st.tipo==='vencendo').length;
@@ -516,8 +517,8 @@ window.render = function(){
   $('s-total-s').textContent = `${trial} em teste · ${vit} vitalícios`;
   $('s-pag').textContent = pag;
   $('s-pag-s').textContent = venc ? `${venc} vencendo esta semana` : 'nenhum vencendo';
-  $('s-fat').textContent = fmtR(pag*PRECO_MENSAL);
-  $('s-fat-s').textContent = `${pag} × ${fmtR(PRECO_MENSAL)}`;
+  $('s-fat').textContent = fmtR(compras.length*PRECO_UNICO);
+  $('s-fat-s').textContent = `${compras.length} × ${fmtR(PRECO_UNICO)} (marcados "Pagou")`;
   $('s-uso').textContent = uso7;
   $('s-uso-s').textContent = lista.length ? Math.round(uso7/lista.length*100)+'% das contas' : '';
 
@@ -584,6 +585,14 @@ async function gravarPlano(cod, plano, validoAte, msg){
 window.renovar = function(cod, dias){
   const atual = _grupos[cod]?.info?.validoAte || 0;
   gravarPlano(cod, 'pro', Math.max(atual, Date.now()) + dias*DIA, dias>=365 ? `+1 ano liberado ✓` : `+${dias} dias liberados ✓`);
+}
+// Pagamento único confirmado: libera para sempre e guarda quando pagou (conta no "Já entrou").
+window.marcarPagou = function(cod){
+  if(!confirm(`Confirmar que ${tituloDe(_grupos[cod])} pagou ${fmtR(PRECO_UNICO)}? A conta fica liberada para sempre.`)) return;
+  (async()=>{
+    try{ await update(ref(db,`grupos/${cod}/info`), { plano:'vitalicio', validoAte:VITALICIO_ATE(), pagoEm:Date.now() }); toast('Pagamento registrado · liberado para sempre ✓','ok'); }
+    catch(e){ console.warn(e); toast('Não deu pra salvar','erro'); }
+  })();
 }
 window.darVitalicio = function(cod){
   if(!confirm(`Dar Pro VITALÍCIO (grátis pra sempre) para ${tituloDe(_grupos[cod])}?`)) return;
@@ -674,10 +683,10 @@ function desenharModal(){
 
     <div class="secao">Plano</div>
     <div class="c-acoes" style="margin-top:0">
+      <button class="ac verde" onclick="marcarPagou('${esc(cod)}')">✅ Pagou ${fmtR(PRECO_UNICO)}</button>
       <button class="ac verde" onclick="renovar('${esc(cod)}',30)">+30 dias</button>
       <button class="ac verde" onclick="renovar('${esc(cod)}',90)">+90 dias</button>
-      <button class="ac verde" onclick="renovar('${esc(cod)}',365)">+1 ano</button>
-      <button class="ac roxo" onclick="darVitalicio('${esc(cod)}')">👑 Vitalício</button>
+      <button class="ac roxo" onclick="darVitalicio('${esc(cod)}')">👑 Grátis p/ sempre</button>
       <button class="ac" onclick="voltarGratis('${esc(cod)}')">🚫 Voltar p/ grátis</button>
     </div>
     <div class="lbl">Ou escolha até quando vale</div>
