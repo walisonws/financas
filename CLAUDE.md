@@ -148,6 +148,27 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   em dia não **cria** ganho/gasto/conta (editar e apagar pode); `valor` número 0–100 mi; textos até 300.
   **Ordem para publicar**: primeiro o app (aceita regras velhas e novas), depois colar as regras no Firebase.
   Testes das regras: `testes-seguranca/` (`npm install`, `npm test`; precisa de Java). Não usam o banco real.
+- **Auditoria dos cálculos (17/12/2026, branch `integracao-2026-12-17`)**: detalhes em `testes-calculos/AUDITORIA.md`.
+  Toda a conta de dinheiro fica num bloco só no topo do script (`// ══ CÁLCULOS DE DINHEIRO` … `FIM DOS CÁLCULOS`):
+  somas em **centavos inteiros** (`centavos`, `r2`, `_somaV`, `somaNum`, `_redV`/`_redN` para `.reduce`), `fmt`/`fmtSigned`
+  (sem "- R$ 0,00"), `parseBR` (arredonda; "1.500" = mil e quinhentos), `resumoMes` (saldo do mês; `resumoDoMes`/`resumoDaTela`
+  usam ela), `calcFechamento`, `fixosParaGerar`/`gerarContasDoMes`, `dividirParcelas`, `usoDoLimite`, `guardadoDe`/`calcDinheiro`.
+  - **Contas do mês** (`gerarFixosRecorrentes`): id fixo `rec_<índice do mês>_<hash de pid|nome>[_n]`, criado por transação
+    "só se não existir" (dois celulares não duplicam); `info/fixosGenMes` só é marcado **depois** de todas criadas (se parar,
+    termina na próxima vez); só roda com os fixos vindos do banco (`_fixosDoBanco`). Contas antigas com id sorteado ficam como estão.
+  - **Fechar mês**: `estadoFechamento` = aberto/fechado/mudou. Se os números mudaram depois de fechar, o botão vira
+    "🔄 Números mudaram: atualizar o saldo de {mês}", mostra antigo→novo e grava `caixa` + `historico` numa gravação só;
+    segue em cadeia nos meses já fechados, mas **não troca saldo inicial digitado à mão**.
+  - `fixoPausado(f)` = pausada **e não paga** (conta paga sempre conta). Data de lançamento no futuro é bloqueada.
+    Editar/marcar algo apagado no outro celular não cria "fantasma". Mudar nome/dia de parcela passa para as próximas não pagas.
+  - Testes: `node testes-calculos/teste.mjs` (94 casos, tira as funções direto do `index.html`). As regras do banco **não mudaram**.
+- **Regra única do saldo (17/12/2026)**: `dinheiroDaTela('todos' | pid)` → `{saldoTotal, reservado, comprometido, disponivel, resumo}`.
+  Saldo total = saldo inicial + entradas − gastos − contas pagas; Reservado = reserva + espécie + cofrinho (em "Todos" entra o
+  cofrinho sem dono); Comprometido = contas do mês não pagas (as puladas não); **Disponível = Saldo − Reservado − Comprometido**.
+  Guardar/tirar não muda o Saldo total (não desconta duas vezes). O "Limite planejado" avisa "Segure os gastos" quando o
+  Disponível fica negativo. Qualquer tela nova com esses números deve chamar `dinheiroDaTela` (a home redesenhada vai mostrar os 4).
+  **Conferir com o dono**: a regra supõe que o saldo inicial já inclui o dinheiro guardado. Se a reserva ficar fora da conta,
+  trocar `GUARDAR_TIRA_DO_SALDO` para `true` (aí guardar tira do Saldo total). Proposta: `testes-calculos/PROPOSTA-SALDO.md`.
 
 ## Backups
 - **backup-antes-do-jogo-2026-12-15** (tag no Git, commit f584c2f): app como estava antes das ideias de jogo/gamificação.

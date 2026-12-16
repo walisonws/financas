@@ -1,7 +1,7 @@
 # Auditoria dos cálculos de dinheiro do Provifin (16–17/12/2026)
 
-Nada aqui foi publicado nem commitado. As mudanças estão só no `index.html` desta pasta.
-Para publicar, o dono precisa dizer sim.
+Tudo está na branch `integracao-2026-12-17`, sem push. Para publicar, o dono precisa dizer sim.
+O dono aprovou os códigos fixos (`rec_`) e a regra única do saldo em 17/12/2026.
 
 ## Erros encontrados e corrigidos
 | # | O que acontecia | Como ficou |
@@ -30,12 +30,12 @@ Para publicar, o dono precisa dizer sim.
 - `testes-seguranca` (`npm test`): **66 passaram, 0 falharam**. Inclui 8 testes novos das gravações. As regras (`REGRAS`) **não mudaram**, então o dono não precisa colar as regras de novo.
 - App testado com o Firebase falso: geração do mês, interrupção, fechar o mês, corrigir um lançamento antigo e atualizar o saldo, data "Outra", data no futuro, conta fantasma e meta "1.500".
 
-## Precisa do sim do dono: códigos fixos das contas geradas (E3)
-Nenhum caminho nem campo novo no banco, e as regras continuam as mesmas. Só o código da conta gerada muda: antes era sorteado, agora é `rec_<mês>_<conta>`.
-As contas que já existem não são mexidas.
-Se o dono disser não, eu volto ao código sorteado e mantenho as outras correções. Nesse caso continua um risco pequeno: dois celulares gerando as contas exatamente juntos podem duplicar.
+## Regra única do saldo (feita em 17/12/2026)
+`dinheiroDaTela(alvo)` devolve Saldo total, Reservado, Comprometido e Disponível (veja `PROPOSTA-SALDO.md`).
+O "Limite planejado" usa o Disponível. Os 3 exemplos da proposta estão nos testes (94 certos, 0 errados).
+**Para conferir com o dono:** a regra supõe que o saldo inicial já inclui o dinheiro guardado. Se a reserva ficar fora da conta,
+basta trocar `GUARDAR_TIRA_DO_SALDO` para `true`.
 
 ## Pendente
-- Pedido novo, ainda não começado: a regra central do saldo (Saldo total, Dinheiro reservado, Dinheiro comprometido, Disponível para gastar). Primeiro vou explicar a regra ao dono e esperar o sim.
-- Atualizar o `CLAUDE.md`.
-- Outra sessão está mexendo no visual da home no mesmo `index.html`. Juntar as duas mudanças pode dar conflito nas linhas de cálculo.
+- Mostrar os 4 números na home fica com a sessão do redesign.
+- Outra sessão mexe no visual da home: juntar com cuidado as linhas de cálculo.
