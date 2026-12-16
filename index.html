@@ -1138,8 +1138,8 @@ function limparCacheDados(){
   try{ Object.keys(localStorage).filter(k=>k.startsWith('grana_cache_')).forEach(k=>localStorage.removeItem(k)); }catch(e){}
 }
 // Sair da conta: apaga do aparelho tudo que é da conta (login salvo, cópia dos dados, metas, avisos vistos).
-// Fica só o que é do aparelho: tema, Simples/Jogo e o convite de instalar.
-const _FICA_NO_APARELHO = ['grana_jogo','grana_instalar_fechado'];
+// Fica só o que é do aparelho: tema, Simples/Jogo, o olho (valores escondidos) e o convite de instalar.
+const _FICA_NO_APARELHO = ['grana_jogo','grana_instalar_fechado','grana_ocultar'];
 let _saindo = false;   // "Sair da conta" em andamento (os avisos de "sem permissão" do banco são esperados)
 function limparDadosConta(){
   // Para de gravar a cópia antes de apagar (senão o "gravar ao fechar a página" escreveria de novo).
@@ -1651,7 +1651,8 @@ function rendaDoMes(alvo){
     mostrarEstimativa
   };
 }
-// Bloco "Renda do mês" no cartão do saldo (substitui a frase "No ritmo atual…"). Visual simples de propósito.
+// Cartão "Renda do mês" no Início. Só desenha (a conta é rendaDoMes): barra cheia = já entrou (dinheiro de verdade),
+// listrada = estimativa, risquinhos = média dos meses passados e meta.
 function renderRendaMes(alvo){
   const el = document.getElementById('previsao-mes');
   if(!el) return;
@@ -1662,17 +1663,172 @@ function renderRendaMes(alvo){
   const suf = todos ? (membros.length===2 ? ' do casal' : membros.length>2 ? ' de todos' : '') : '';
   const nome = !todos && alvo!==meuPerfil ? ((membros.find(m=>m.id===alvo)||{}).nome || '') : '';
   const f0 = v => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
-  const linhas = [`<div>✅ Já entrou: <strong>${f0(r.jaEntrou)}</strong></div>`];
-  if(r.mostrarEstimativa) linhas.push(`<div class="rm-est">📈 Se continuar assim: mais uns ${f0(r.falta)} · uns ${f0(r.estimativa)} no mês`
-    + (r.mediaPorDiaTrab>0 ? ` <small>(estimativa · ${f0(r.mediaPorDiaTrab)} por dia de trabalho)</small>` : ' <small>(estimativa)</small>') + `</div>`);
-  if(r.mediaMeses>0) linhas.push(`<div>📊 Média dos meses passados: <strong>${f0(r.mediaMeses)}</strong></div>`);
   const nomeDe = pid => pid===meuPerfil ? 'Sua meta' : 'Meta de ' + esc((membros.find(m=>m.id===pid)||{}).nome || '');
   const rotMeta = !todos ? (nome ? 'Meta de '+esc(nome) : 'Sua meta')
     : r.comMeta.length===membros.length || membros.length<2 ? 'Meta'+suf
     : r.comMeta.length===1 ? nomeDe(r.comMeta[0]) : 'Metas definidas';
-  if(r.meta>0) linhas.push(`<div>🎯 ${rotMeta}: <strong>${f0(r.meta)}</strong></div>`);
-  el.innerHTML = `<div class="rm-t">Renda do mês${suf}${nome ? ' · '+esc(nome) : ''}</div>` + linhas.join('');
-  el.style.display = 'block';
+  // Barra: a escala é o maior dos números (+4% de folga)
+  const escala = Math.max(r.meta, r.estimativa, r.mediaMeses, r.jaEntrou, 1) * 1.04;
+  const pc = v => Math.min(100, Math.max(0, v / escala * 100));
+  const pJa = pc(r.jaEntrou), pEst = r.mostrarEstimativa ? Math.max(0, pc(r.estimativa) - pJa) : 0;
+  const marcas = [];
+  if(r.mediaMeses>0) marcas.push(`<span class="mk media" style="left:${pc(r.mediaMeses)}%" title="média"></span>`);
+  if(r.meta>0) marcas.push(`<span class="mk meta" style="left:${pc(r.meta)}%" title="meta"></span>`);
+  const leg = [r.mediaMeses>0 ? '<i class="mk-leg media"></i>média' : '', r.meta>0 ? '<i class="mk-leg meta"></i>meta' : ''].filter(Boolean).join(' · ');
+  const linha = (em, n, sub, val, cls='', cor='') => `<div class="renda-l ${cls}"><span class="e">${em}</span><div style="min-width:0"><div class="n">${n}</div><div class="s">${sub}</div></div><div class="val"${cor?` style="color:${cor}"`:''}>${val}</div></div>`;
+  const linhas = [linha('✅', 'Já entrou', 'dinheiro de verdade, até hoje', f0(r.jaEntrou), '', 'var(--in)')];
+  if(r.mostrarEstimativa) linhas.push(linha('📈', 'Se continuar assim', `estimativa · mais uns ${f0(r.falta)}` + (r.mediaPorDiaTrab>0 ? ` · ${f0(r.mediaPorDiaTrab)} por dia de trabalho` : ''), 'uns ' + f0(r.estimativa), 'estimativa'));
+  if(r.mediaMeses>0) linhas.push(linha('📊', 'Média dos meses passados', 'o que costuma entrar num mês', f0(r.mediaMeses)));
+  if(r.meta>0){ const falta = r.meta - r.jaEntrou; linhas.push(linha('🎯', rotMeta, falta > 0.5 ? `faltam ${f0(falta)}` : '✓ meta batida', f0(r.meta))); }
+  const podeAjustar = todos || alvo===meuPerfil;
+  el.innerHTML = `<div class="hc-tit"><h4>Renda do mês${suf}${nome ? ' · '+esc(nome) : ''}</h4>${podeAjustar ? `<button class="hc-link" onclick="abrirPlano()">${r.meta>0 ? 'Ajustar meta ›' : 'Definir meta ›'}</button>` : ''}</div>
+    <div class="renda-bar"><i class="ja" data-k="renda-ja" data-w="${pJa}"></i><i class="est" style="left:${pJa}%" data-k="renda-est" data-w="${pEst}"></i>${marcas.join('')}</div>
+    <div class="renda-esc"><span>R$ 0</span><span>${leg}</span></div>
+    ${linhas.join('')}`;
+  el.style.display = '';
+}
+
+// ── OLHO: esconder/mostrar os valores (fica no aparelho, como o tema: grana_ocultar) ──
+// Com o olho fechado, todo "R$ 123,45" dentro do app vira "R$ ••••" (os gráficos também escondem os números).
+function valoresOcultos(){ try{ return localStorage.getItem('grana_ocultar')==='1'; }catch(e){ return false; } }
+const _OLHO_ABERTO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+const _OLHO_FECHADO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.1 4M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+function _syncOlho(){
+  const o = valoresOcultos();
+  document.documentElement.classList.toggle('valores-ocultos', o);
+  const b = document.getElementById('olho-btn');
+  if(b){ const t = o ? 'Mostrar valores' : 'Esconder valores';
+    if(b.dataset.o !== String(o)){ b.innerHTML = o ? _OLHO_FECHADO : _OLHO_ABERTO; b.dataset.o = String(o); }
+    b.setAttribute('aria-label', t); b.title = t; b.setAttribute('aria-pressed', String(o)); }
+}
+window.alternarOlho = function(){
+  const o = !valoresOcultos();
+  try{ if(o) localStorage.setItem('grana_ocultar','1'); else localStorage.removeItem('grana_ocultar'); }catch(e){}
+  _syncOlho(); haptic(15);
+  renderTudo();
+  if(o) mascararValores(document.getElementById('app-content'));
+};
+const _RE_VALOR = /R\$\s?\d[\d.,]*(?:\s?mil)?/g;
+function _mascTexto(n){
+  const t = n.nodeValue;
+  if(t && t.indexOf('R$') >= 0){ const novo = t.replace(_RE_VALOR, 'R$ ••••'); if(novo !== t) n.nodeValue = novo; }
+}
+function mascararValores(raiz){
+  if(!raiz || !valoresOcultos()) return;
+  if(raiz.nodeType === 3){ _mascTexto(raiz); return; }
+  if(raiz.nodeType !== 1) return;
+  const w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+  let n; while((n = w.nextNode())) _mascTexto(n);
+}
+(function(){
+  const app = document.getElementById('app-content');
+  if(!app) return;
+  _syncOlho();
+  // Esconde na hora em que o texto entra na tela (antes de desenhar), seja qual for a função que escreveu.
+  new MutationObserver(ms=>{
+    if(!valoresOcultos()) return;
+    for(const m of ms){ if(m.type==='characterData') _mascTexto(m.target); else m.addedNodes.forEach(mascararValores); }
+  }).observe(app, {childList:true, subtree:true, characterData:true});
+})();
+
+// ── BARRAS DE PROGRESSO ANIMADAS ──
+// Barra com data-w="%" (e data-k = nome fixo): na 1ª vez cresce do zero; depois anda do valor velho para o novo.
+const _barraW = {};
+function animarBarras(raiz){
+  (raiz||document).querySelectorAll('[data-w]').forEach(el=>{
+    const alvo = Math.max(0, Math.min(100, Number(el.dataset.w)||0));
+    const k = el.dataset.k;
+    if(el.style.width === ''){
+      const ini = (k && k in _barraW) ? _barraW[k] : 0;
+      el.style.transition = 'none'; el.style.width = ini + '%'; void el.offsetWidth; el.style.transition = '';
+    }
+    if(k) _barraW[k] = alvo;
+    requestAnimationFrame(()=>{ el.style.width = alvo + '%'; });
+  });
+}
+
+// ── O MÊS DIA A DIA ─────────────────────────────────────────────────────────
+// Põe cada lançamento do mês no seu dia: entradas e gastos pela data (ts); conta paga pelo dia de vencimento.
+// No mês de hoje, o que tem dia depois de hoje (conta paga adiantada) conta hoje: o dinheiro já saiu.
+// Lançamento sem data (ou com data de outro mês) conta no dia 1. A conta de cada dia é a mesma do saldo
+// (resumoMes), então o saldo do último dia é sempre o Saldo total.
+function _porDiaDoMes(mesLabel){
+  const idx = mesParaIndice(mesLabel), ano = Math.floor(idx/12), mi = idx%12;
+  const fim = new Date(ano, mi+1, 0).getDate();
+  const ehAtual = mesLabel === getML();
+  const ate = ehAtual ? new Date().getDate() : fim;
+  const dias = Array.from({length:fim+1}, ()=>({ganhos:[], gastos:[], fixos:[]}));
+  ['ganhos','gastos','fixos'].forEach(k=>(_dados[k]||[]).forEach(x=>{
+    if(!x || (x.mes||getML()) !== mesLabel) return;
+    let d = 1;
+    if(k === 'fixos'){ d = Math.max(1, Math.min(fim, parseInt(x.dia)||1)); }
+    else if(x.ts){ const dt = new Date(x.ts); if(dt.getFullYear()===ano && dt.getMonth()===mi) d = dt.getDate(); }
+    dias[Math.min(d, ate)][k].push(x);
+  }));
+  return { dias, fim, ate, ehAtual };
+}
+// alvo = 'todos' | pid. Devolve { fim, ate, caixa, dias:[{dia, entrou, saiu, saldo}] } (saldo = acumulado com o saldo inicial).
+function serieDoMes(mesLabel, alvo){
+  const todos = alvo === 'todos';
+  const pids = todos ? null : [alvo];
+  const caixaPids = todos ? (membros.length ? membros.map(m=>m.id) : [meuPerfil]) : [alvo];
+  const slug = mesSlugDe(mesLabel);
+  const caixa = somaNum(caixaPids.map(p=>getCaixa(p, slug)));
+  const pd = _porDiaDoMes(mesLabel);
+  let c = centavos(caixa);
+  const dias = [];
+  for(let d = 1; d <= pd.ate; d++){
+    const r = resumoMes(pd.dias[d], mesLabel, { pids, ignorar:_pendingDeletes, mesPadrao:getML() });
+    const cIn = centavos(r.totalGanho), cOut = centavos(r.totalGasto);
+    c += cIn - cOut;
+    dias.push({ dia:d, entrou:cIn/100, saiu:cOut/100, saldo:c/100, n:r.n });
+  }
+  return { fim:pd.fim, ate:pd.ate, caixa, dias, ehAtual:pd.ehAtual };
+}
+function mesAnteriorDe(mesLabel){ return mesDeIndice(mesParaIndice(mesLabel) - 1); }
+// Comparação do cartão do saldo: quanto sobrou (entrou − saiu) este mês x o mês passado ATÉ O MESMO DIA
+// (no mês de hoje; mês fechado compara com o mês passado inteiro). null = sem dados do mês passado.
+function comparacaoMesPassado(alvo){
+  const mes = getMesAtivo(), ant = mesAnteriorDe(mes);
+  const atual = serieDoMes(mes, alvo), passado = serieDoMes(ant, alvo);
+  const nAnt = passado.dias.reduce((a,d)=>a+d.n, 0);
+  const sobrouAte = (s, dia) => { const d = s.dias[Math.min(dia, s.dias.length) - 1]; return d ? r2(d.saldo - s.caixa) : 0; };
+  let ref;
+  if(nAnt > 0) ref = sobrouAte(passado, atual.ehAtual ? atual.ate : passado.fim);
+  else if(!atual.ehAtual && alvo === 'todos'){
+    const h = (_dados.historico||[]).find(x=>x.mes===ant && !_pendingDeletes.has(x._key));
+    if(!h) return null;
+    ref = r2((h.totalGanho||0) - (h.totalGasto != null ? h.totalGasto : (h.totalGastoDiario||0) + (h.totalFixo||0)));
+  } else return null;
+  const agora = atual.dias.length ? r2(atual.dias[atual.dias.length-1].saldo - atual.caixa) : 0;
+  return { dif: r2(agora - ref), nomeAnt: ant.split(' ')[0].toLowerCase(), ateDia: atual.ehAtual ? atual.ate : null };
+}
+
+// ── CARTÃO DO SALDO: troca o número de uma vez (sem contar), com um selo da diferença ──
+function trocarSaldo(saldo, ctx){
+  const el = document.getElementById('meu-saldo');
+  if(!el) return;
+  const txt = fmtSigned(saldo);
+  el.classList.toggle('negativo', saldo < 0);
+  const antes = el.dataset.v != null ? Number(el.dataset.v) : null;
+  const mesmoCtx = el.dataset.ctx === ctx;
+  el.dataset.ctx = ctx;
+  if(antes !== null && centavos(antes) === centavos(saldo) && mesmoCtx){ if(el.textContent !== txt && !valoresOcultos()) el.textContent = txt; return; }
+  el.dataset.v = String(saldo);
+  if(antes === null || !mesmoCtx){ el.textContent = txt; return; }
+  // Mesmo contexto (mesma pessoa e mês) e o saldo mudou: o velho sobe e some, o novo entra já no valor final.
+  const velho = el.cloneNode(true);
+  velho.removeAttribute('id'); velho.classList.add('saldo-sai'); velho.setAttribute('aria-hidden','true');
+  el.parentNode.insertBefore(velho, el);
+  setTimeout(()=>velho.remove(), 300);
+  el.textContent = txt;
+  el.classList.remove('saldo-entra'); void el.offsetWidth; el.classList.add('saldo-entra');
+  const dif = r2(saldo - antes);
+  const d = document.getElementById('saldo-delta');
+  if(d && Math.abs(dif) >= 0.01){
+    d.textContent = (dif < 0 ? '−' : '+') + 'R$ ' + Math.abs(dif).toLocaleString('pt-BR', Math.abs(dif) % 1 ? _FMT_BR : {maximumFractionDigits:0});
+    d.classList.remove('mostra'); void d.offsetWidth; d.classList.add('mostra');
+  }
 }
 
 function renderMeu(){
@@ -1686,127 +1842,101 @@ function renderMeu(){
     if(sk){ sk.classList.add('sk-hidden'); setTimeout(()=>sk.style.display='none', 320); }
   }
   renderAvisoPlano();
+  _syncOlho();
   const target = membroAtivo || meuPerfil;
   const isTodos = target === 'todos';
   const membro = isTodos ? {id:'todos', nome:'Todos', cor:'#7c3aed'} : membros.find(m=>m.id===target);
   if(!membro) return;
   const isEu = !isTodos && (target === meuPerfil);
+  const alvo = isTodos ? 'todos' : membro.id;
+  const ehAtual = ehMesAtualAtivo();
+  const mesMin = MESES[mesAtivoIdx].toLowerCase();
+  const fmt0 = v => (v < 0 ? '−' : '') + 'R$ ' + Math.round(Math.abs(v)).toLocaleString('pt-BR');
 
-  // Saldo = saldo inicial + entradas − gastos do dia a dia − contas pagas (conta em resumoMes, em centavos)
-  const rm = resumoDaTela(isTodos ? 'todos' : membro.id);
+  // Os 4 números do dinheiro (Saldo total, Reservado, Comprometido, Disponível) vêm só de dinheiroDaTela.
+  const din = dinheiroDaTela(alvo), rm = din.resumo;
   const ganhos = rm.ganhos, gastos = rm.gastos, fixosPagos = rm.pagos;
-  const totalGanho       = rm.totalGanho;
-  const totalGastoReal   = rm.totalGasto;
-  const caixaMes         = rm.totalCaixa;
-  const saldo            = rm.saldo;
+  const totalGanho = rm.totalGanho, totalGastoReal = rm.totalGasto, caixaMes = rm.totalCaixa;
+  const saldo = din.saldoTotal;
 
-  // SALDO HERO
-  const saldoEl = document.getElementById('meu-saldo');
-  saldoEl.classList.toggle('negativo', saldo < 0);
-  // O saldo aparece sempre já no valor final (sem "contar" de um número ao outro): a contagem mostrava
-  // valores no meio do caminho e, com duas mudanças seguidas, duas contagens brigavam pela tela.
-  const ctxSaldo = (target||'') + '|' + getMesAtivo();
-  const txtSaldo = fmtSigned(saldo);
-  if(saldoEl.textContent !== txtSaldo){
-    saldoEl.textContent = txtSaldo;
-    if(_prevSaldoCtx === ctxSaldo){
-      saldoEl.classList.remove('pop');
-      requestAnimationFrame(()=>saldoEl.classList.add('pop'));
-      setTimeout(()=>saldoEl.classList.remove('pop'), 400);
-    }
-  }
+  // 1. CARTÃO DO SALDO — o número troca de uma vez, sem contar (nunca mostra valor no meio do caminho)
+  trocarSaldo(saldo, (target||'') + '|' + getMesAtivo() + '|' + (_dadosFrescos ? 'b' : 'c'));
   _prevSaldo = saldo;
-  _prevSaldoCtx = ctxSaldo;
-
   const labelEl = document.getElementById('saldo-label');
   if(labelEl) labelEl.textContent = isTodos
-    ? 'Saldo de todos do mês'
-    : (isEu ? 'Seu saldo do mês' : 'Saldo de ' + membro.nome);
+    ? (membros.length > 1 ? 'Saldo total de vocês · ' : 'Saldo total · ') + mesMin
+    : (isEu ? 'Saldo total · ' + mesMin : 'Saldo de ' + membro.nome + ' · ' + mesMin);
 
-  const msgEl = document.getElementById('msg-status');
-  const msg = mensagemMotivacional(saldo, totalGanho);
-  msgEl.textContent = msg.txt;
-  msgEl.classList.remove('alerta','perigo');
-  if(msg.tipo) msgEl.classList.add(msg.tipo);
-
-  // COMPARAÇÃO MÊS ANTERIOR
+  // Comparação justa: quanto sobrou até hoje x o mês passado até o mesmo dia
   const compEl = document.getElementById('saldo-comparacao');
   if(compEl){
-    const idxAnt = mesAtivoIdx === 0 ? 11 : mesAtivoIdx - 1;
-    const yearAnt = mesAtivoIdx === 0 ? mesAtivoYear - 1 : mesAtivoYear;
-    const mesAntLabel = MESES[idxAnt] + ' ' + yearAnt;
-    const pidsAlvo = isTodos ? (membros.length ? membros.map(m=>m.id) : [meuPerfil]) : [membro.id];
-    const vivo = resumoDoMes(mesAntLabel, pidsAlvo);
-    // Sem lançamentos daquele mês: usa o arquivo antigo (só existe para o casal todo)
-    const histAnt = vivo.n > 0 ? vivo : (isTodos ? (_dados.historico||[]).find(h=>h.mes===mesAntLabel) : undefined);
-    if(histAnt !== undefined){
-      const diff = saldo - histAnt.saldo;
-      const mesNome = MESES[idxAnt];
-      if(diff > 0)      compEl.innerHTML = `<span style="color:var(--green)">▲ ${fmt(diff)} a mais que ${mesNome}</span>`;
-      else if(diff < 0) compEl.innerHTML = `<span style="color:var(--red)">▼ ${fmt(Math.abs(diff))} a menos que ${mesNome}</span>`;
-      else              compEl.innerHTML = `<span style="color:var(--text3)">= Igual a ${mesNome}</span>`;
-      compEl.style.display = 'block';
-    } else { compEl.style.display = 'none'; }
+    const c = comparacaoMesPassado(alvo);
+    if(c){
+      const quando = c.ateDia ? ` até o dia ${c.ateDia}` : '';
+      compEl.innerHTML = c.dif > 0.004 ? `▲ <b>${fmt0(c.dif)}</b> a mais que ${c.nomeAnt}${quando}`
+        : c.dif < -0.004 ? `▼ <b class="ruim">${fmt0(-c.dif)}</b> a menos que ${c.nomeAnt}${quando}`
+        : `= igual a ${c.nomeAnt}${quando}`;
+      compEl.style.display = '';
+    } else compEl.style.display = 'none';
   }
 
-  // RENDA DO MÊS — já entrou, estimativa por dia de trabalho, média dos meses passados e meta (rendaDoMes)
-  renderRendaMes(isTodos ? 'todos' : membro.id);
-
-  // LINHA EM CAIXA: o caixa é o dinheiro do começo do mês (saldo = caixa + entradas − saídas).
-  // Em R$ 0,00 parecia bug, então só aparece quando tem valor (ex.: sobra do mês passado).
-  const caixaLinhaEl = document.getElementById('caixa-linha');
-  const caixaValEl   = document.getElementById('caixa-valor');
-  const caixaIcEl    = document.getElementById('caixa-edit-ic');
-  if(caixaLinhaEl && caixaValEl){
-    caixaValEl.textContent = fmt(caixaMes);
-    if(isTodos){
-      // visão Todos: mostra a soma, sem edição (edição é individual)
-      caixaLinhaEl.style.cursor = 'default';
-      if(caixaIcEl) caixaIcEl.style.display = 'none';
-    } else {
-      caixaLinhaEl.style.cursor = 'pointer';
-      if(caixaIcEl) caixaIcEl.style.display = 'inline';
-    }
-    caixaLinhaEl.style.display = Math.abs(caixaMes) >= 0.005 ? 'inline-flex' : 'none';
-  }
-
-  // MINI CARDS
-  document.getElementById('meu-ganho').textContent      = fmt(totalGanho);
-  document.getElementById('meu-gasto-total').textContent= fmt(totalGastoReal);
-
-  // CONTADORES nos mini-cards
+  // Entrou / Saiu
+  document.getElementById('meu-ganho').textContent       = fmt(totalGanho);
+  document.getElementById('meu-gasto-total').textContent = fmt(totalGastoReal);
+  const nSaidas = gastos.length + fixosPagos.length;
   const ganhoCountEl = document.getElementById('meu-ganho-count');
   const gastoCountEl = document.getElementById('meu-gasto-count');
-  if(ganhoCountEl) ganhoCountEl.textContent = ganhos.length > 0
-    ? `${ganhos.length} entrada${ganhos.length!==1?'s':''}` : '';
-  if(gastoCountEl){
-    const totalSaidas = gastos.length + fixosPagos.length;
-    gastoCountEl.textContent = totalSaidas > 0
-      ? `${totalSaidas} saída${totalSaidas!==1?'s':''}` : '';
-  }
+  if(ganhoCountEl) ganhoCountEl.textContent = ganhos.length > 0 ? `${ganhos.length} entrada${ganhos.length!==1?'s':''}` : '';
+  if(gastoCountEl) gastoCountEl.textContent = nSaidas > 0 ? `${nSaidas} saída${nSaidas!==1?'s':''}` : '';
 
   // Saudação no topo
   const olaEl = document.getElementById('hdr-ola');
   if(olaEl) olaEl.textContent = meuNome ? `Olá, ${meuNome}` : 'Olá';
 
-  // Barra do cartão: quanto do que entrou já saiu
-  const barWrap = document.getElementById('hero-barra-wrap'), barEl = document.getElementById('hero-barra'), barT = document.getElementById('hero-barra-t');
-  if(barWrap && barEl && barT){
+  // BOTÕES — mostrar se for o próprio perfil OU visão Todos (lança no próprio)
+  document.getElementById('botoes-acao').style.display = (isEu || isTodos) ? 'grid' : 'none';
+
+  // 4. RESUMO DO MÊS
+  const rmesEl = document.getElementById('card-resumo-mes');
+  const temMes = rm.n > 0 || Math.abs(caixaMes) >= 0.005;
+  if(rmesEl){
+    rmesEl.style.display = temMes ? '' : 'none';
+    document.getElementById('rmes-titulo').textContent = 'Resumo de ' + mesMin;
+    document.getElementById('rmes-sub').textContent = ehAtual ? `até hoje, dia ${new Date().getDate()}` : '';
+    const sobrou = r2(totalGanho - totalGastoReal);
+    document.getElementById('rmes-entrou').textContent = fmt0(totalGanho);
+    document.getElementById('rmes-saiu').textContent   = fmt0(totalGastoReal);
+    const sEl = document.getElementById('rmes-sobrou');
+    sEl.textContent = fmt0(sobrou); sEl.style.color = sobrou >= 0 ? 'var(--in)' : 'var(--red)';
+    document.getElementById('rmes-entrou-n').textContent = `${ganhos.length} entrada${ganhos.length!==1?'s':''}`;
+    document.getElementById('rmes-saiu-n').textContent   = `${nSaidas} saída${nSaidas!==1?'s':''}`;
+    const barWrap = document.getElementById('hero-barra-wrap'), barEl = document.getElementById('hero-barra'), barT = document.getElementById('hero-barra-t');
     if(totalGanho > 0){
       const pctG = totalGastoReal / totalGanho * 100;
-      barEl.style.width = Math.min(100, pctG) + '%';
+      barEl.dataset.w = Math.min(100, pctG);
       barEl.classList.toggle('estourou', pctG >= 90);
       barT.textContent = `Saiu ${Math.round(pctG)}% do que entrou`;
       barWrap.style.display = barT.style.display = '';
     } else { barWrap.style.display = barT.style.display = 'none'; }
+    // Saldo inicial do mês (o dinheiro do começo do mês). Em R$ 0,00 parecia bug: só aparece com valor.
+    const caixaLinhaEl = document.getElementById('caixa-linha');
+    document.getElementById('caixa-valor').textContent = fmt(caixaMes);
+    const caixaIcEl = document.getElementById('caixa-edit-ic');
+    caixaLinhaEl.classList.toggle('clicavel', !isTodos);
+    caixaLinhaEl.style.pointerEvents = isTodos ? 'none' : '';
+    if(caixaIcEl) caixaIcEl.style.display = isTodos ? 'none' : '';
+    caixaLinhaEl.style.display = Math.abs(caixaMes) >= 0.005 ? '' : 'none';
+    document.getElementById('rmes-comp').textContent = fmt(din.comprometido);
   }
+
+  // 5. DISPONÍVEL PARA GASTAR (só no mês de hoje)
+  renderDisponivel(din);
 
   // HOJE: cartões lado a lado mostrando quem já lançou o dia (só casal/família, mês atual)
   const hojeWrap = document.getElementById('hoje-wrap');
   if(hojeWrap){
     const hj = new Date();
-    const ehMesAtual = mesAtivoYear===hj.getFullYear() && mesAtivoIdx===hj.getMonth();
-    if(modoApp !== 'solo' && ehMesAtual && isTodos && membros.length > 1){
+    if(modoApp !== 'solo' && ehAtual && isTodos && membros.length > 1){
       const pessoas = membros;
       const hojeStr = hj.toDateString();
       const ganhosMes = filtrarMes(_dados.ganhos);
@@ -1830,115 +1960,210 @@ function renderMeu(){
     } else hojeWrap.style.display = 'none';
   }
 
-  // PLANO DO DIA — meta de hoje, pode gastar hoje, fechar o dia
+  // PLANO DO DIA — meta de hoje, limite planejado, fechar o dia (dentro do Disponível)
   renderPlanoDia(target);
   renderInsightsMes(target);
 
-  // BOTÕES — mostrar se for o próprio perfil OU visão Todos (lança no próprio)
-  document.getElementById('botoes-acao').style.display = (isEu || isTodos) ? 'grid' : 'none';
-
-  // ALERTA CONTAS A VENCER (Pro)
+  // AVISO DE CONTA ATRASADA (o "vence em breve" virou o cartão Próximas contas)
   const alertaEl = document.getElementById('alerta-vencimento');
-  if(alertaEl && isEu && isPro()){
-    const hoje = new Date();
-    const diaHoje = hoje.getDate();
-    const fixosPendentes = filtrarMes(_dados.fixos).filter(f=>f.pid===membro.id && !f.pago && !fixoPausado(f) && f.dia);
-    // "Hoje" só faz sentido olhando o mês atual. Em mês passado, tudo que ficou sem pagar
-    // está atrasado; em mês futuro, nada está.
-    const mesAtual = mesAtivoYear===hoje.getFullYear() && mesAtivoIdx===hoje.getMonth();
-    const mesPassado = mesAtivoYear<hoje.getFullYear() || (mesAtivoYear===hoje.getFullYear() && mesAtivoIdx<hoje.getMonth());
-    const atrasadas = fixosPendentes.filter(f=> mesPassado || (mesAtual && Number(f.dia) < diaHoje))
-      .sort((a,b)=>a.dia-b.dia);
-    const proximas = mesAtual ? fixosPendentes.filter(f=>{
-      const diff = f.dia - diaHoje;
-      return diff >= 0 && diff <= 7;
-    }).sort((a,b)=>a.dia-b.dia) : [];
-    let html = '';
-    if(atrasadas.length > 0){
-      const nomes = atrasadas.map(f=>`${esc(f.nome)} (dia ${f.dia})`).join(', ');
-      html += `<div class="alerta-venc alerta-atrasada">🔴 Atrasada${atrasadas.length>1?'s':''}: <strong>${nomes}</strong></div>`;
-    }
-    if(proximas.length > 0){
-      const nomes = proximas.map(f=>`${esc(f.nome)} (dia ${f.dia})`).join(', ');
-      const cor = proximas.some(f=>f.dia<=diaHoje+2) ? 'var(--red)' : 'var(--orange)';
-      html += `<div class="alerta-venc" style="border-color:${cor}">⚠️ Vence em breve: <strong>${nomes}</strong></div>`;
-    }
-    if(html){
-      alertaEl.innerHTML = html;
-      alertaEl.style.display = 'block';
-    } else {
-      alertaEl.style.display = 'none';
-    }
+  if(alertaEl){
+    if((isEu || isTodos) && isPro()){
+      const hoje = new Date(), diaHoje = hoje.getDate();
+      const fixosPendentes = filtrarMes(_dados.fixos).filter(f=>(isTodos || f.pid===membro.id) && !f.pago && !fixoPausado(f) && f.dia);
+      const mesPassado = mesAtivoYear<hoje.getFullYear() || (mesAtivoYear===hoje.getFullYear() && mesAtivoIdx<hoje.getMonth());
+      const atrasadas = fixosPendentes.filter(f=> mesPassado || (ehAtual && Number(f.dia) < diaHoje)).sort((a,b)=>a.dia-b.dia);
+      if(atrasadas.length > 0){
+        const dono = f => isTodos && membros.length > 1 ? ' · ' + esc(nomeDoMembroCurto(f.pid)) : '';
+        const nomes = atrasadas.slice(0,3).map(f=>`${esc(f.nome)} (dia ${f.dia}${dono(f)})`).join(', ') + (atrasadas.length > 3 ? '…' : '');
+        alertaEl.innerHTML = htmlAviso('alerta', 'alerta', `${atrasadas.length > 1 ? atrasadas.length + ' contas atrasadas' : 'Conta atrasada'}`,
+          `${nomes}. Pague assim que der para não ter multa.`, 'Ver contas ›', "showSection('fixos',2)");
+        alertaEl.style.display = 'block';
+      } else alertaEl.style.display = 'none';
+    } else alertaEl.style.display = 'none';
   }
 
-  // ÚLTIMAS MOVIMENTAÇÕES — combina ganhos+gastos por ts desc
-  // Em modo Todos mostra mais (15) e identifica o membro
+  // 6. PRÓXIMAS CONTAS
+  renderProximasContas(alvo, din);
+
+  // 8. RENDA DO MÊS — já entrou, estimativa por dia de trabalho, média dos meses passados e meta (rendaDoMes)
+  renderRendaMes(alvo);
+
+  // 10. ÚLTIMAS MOVIMENTAÇÕES — as mais novas do mês, separadas por dia
   const txCard = document.getElementById('card-tx');
   const todasTx = [
     ...ganhos.map(g=>({...g, _tipo:'in', _label:g.desc||'Ganho'})),
     ...gastos.map(g=>({...g, _tipo:'out', _label:g.nome||'Gasto'}))
   ].sort((a,b)=>(b.ts||0)-(a.ts||0));
-
-  // Mês atual: só as de hoje. Mês passado: as mais recentes daquele mês (hoje não existe lá).
-  const ehMesAtual = getMesAtivo() === getML();
-  let tx;
-  if(ehMesAtual){
-    const hojeStr = new Date().toDateString();
-    tx = todasTx.filter(t => t.ts && new Date(t.ts).toDateString() === hojeStr);
-  } else {
-    tx = todasTx.slice(0, isTodos ? 30 : 6);
-  }
-  const ocultas = Math.max(0, todasTx.length - tx.length);
-
-  // "Ver todos (N)": N = todos os lançamentos do mês (o que a aba Lançamentos vai mostrar), não só os escondidos.
+  const tx = todasTx.slice(0, isTodos ? 8 : 6);
+  // "Ver todas (N)": N = todos os lançamentos do mês (o que a aba Lançamentos vai mostrar).
   const verBtn = document.getElementById('btn-ver-todas');
-  if(verBtn) verBtn.textContent = ocultas > 0 ? `Ver todos (${todasTx.length}) ›` : 'Ver todos ›';
-
+  if(verBtn) verBtn.textContent = todasTx.length > tx.length ? `Ver todas (${todasTx.length}) ›` : 'Ver todas ›';
   const emptyEl = document.getElementById('empty-state');
+  // Lançamento que acabou de chegar entra deslizando (só dentro da mesma pessoa e mês)
+  const ctxTx = (target||'') + '|' + getMesAtivo();
+  const novos = (_txCtx === ctxTx && _txVistos) ? tx.filter(t=>!_txVistos.has(t._key) && t.ts && Date.now() - t.ts < 60000).map(t=>t._key) : [];
+  _txCtx = ctxTx; _txVistos = new Set(todasTx.map(t=>t._key));
   if(todasTx.length === 0){
     // Mês realmente vazio → guia de estado vazio.
     txCard.style.display = 'none';
     if(emptyEl) emptyEl.style.display = 'block';
   } else {
-    txCard.style.display = 'block';
+    txCard.style.display = '';
     if(emptyEl) emptyEl.style.display = 'none';
-    if(tx.length > 0){
-      const txAllCats = getAllCats();
-      document.getElementById('tx-lista').innerHTML = tx.map(t=>{
-        const sinal = t._tipo==='in' ? '+' : '−';
-        const catInfo = (t._tipo === 'out' && t.cat) ? (txAllCats[t.cat] || null) : null;
-        const iconContent = catInfo ? catInfo.emoji : (t._tipo==='in' ? '↑' : '↓');
-        const catTag = catInfo ? ` · <span class="cat-inline">${esc(t.cat)}</span>` : '';
-        const dono = isTodos ? membros.find(mm=>mm.id===t.pid) : null;
-        const donoTag = dono ? `<span style="background:${dono.cor}22;color:${dono.cor};padding:1px 7px;border-radius:6px;font-size:10px;font-weight:600;margin-right:6px">${esc(dono.nome)}</span>` : '';
-        const isOwnerOfTx = t.pid === meuPerfil;
-        const onClickFn = isOwnerOfTx ? `onclick="abrirModal('${t._tipo}','${t._key}')"` : '';
-        const cursor = isOwnerOfTx ? 'cursor:pointer' : '';
-        const editableClass = isOwnerOfTx ? ' editable' : '';
-        return `
-          <div class="tx-item">
-            <div class="tx-icon-circle ${t._tipo}${editableClass}" style="${catInfo?`background:${hexA(catInfo.color,0.20)};`:''}${cursor}" ${onClickFn}>${iconContent}</div>
-            <div class="tx-info" style="${cursor}" ${onClickFn}>
-              <div class="tx-nome">${donoTag}${esc(t._label)}</div>
-              <div class="tx-data">${formatarDataTx(t)}${catTag}</div>
-            </div>
-            <div class="tx-valor ${t._tipo}" style="${cursor}" ${onClickFn}>${sinal}${fmt(t.valor)}</div>
-            ${isOwnerOfTx?`<button class="tx-del" aria-label="Apagar lançamento" onclick="event.stopPropagation();${t._tipo==='in'?'delGanho':'delGasto'}('${t._key}')">×</button>`:''}
-          </div>`;
-      }).join('');
-    } else {
-      // Mês atual com movimentos, mas nada hoje.
-      document.getElementById('tx-lista').innerHTML =
-        '<div class="empty" style="padding:16px;text-align:center;color:var(--text3);font-size:13px">Nada lançado hoje ainda</div>';
-    }
+    const txAllCats = getAllCats();
+    document.getElementById('tx-lista').innerHTML = htmlPorDia(tx, t=>{
+      const sinal = t._tipo==='in' ? '+' : '−';
+      const catInfo = (t._tipo === 'out' && t.cat) ? (txAllCats[t.cat] || null) : null;
+      const iconContent = catInfo ? catInfo.emoji : (t._tipo==='in' ? '↑' : '↓');
+      const catTag = catInfo ? ` · <span class="cat-inline">${esc(t.cat)}</span>` : '';
+      const dono = isTodos ? membros.find(mm=>mm.id===t.pid) : null;
+      const donoTag = dono ? `<span style="background:${dono.cor}22;color:${dono.cor};padding:1px 7px;border-radius:6px;font-size:10px;font-weight:600;margin-right:6px">${esc(dono.nome)}</span>` : '';
+      const isOwnerOfTx = t.pid === meuPerfil;
+      const onClickFn = isOwnerOfTx ? `onclick="abrirModal('${t._tipo}','${t._key}')"` : '';
+      const cursor = isOwnerOfTx ? 'cursor:pointer' : '';
+      const editableClass = isOwnerOfTx ? ' editable' : '';
+      return `
+        <div class="tx-item${novos.includes(t._key)?' tx-novo':''}">
+          <div class="tx-icon-circle ${t._tipo}${editableClass}" style="${catInfo?`background:${hexA(catInfo.color,0.20)};`:''}${cursor}" ${onClickFn}>${iconContent}</div>
+          <div class="tx-info" style="${cursor}" ${onClickFn}>
+            <div class="tx-nome">${donoTag}${esc(t._label)}</div>
+            <div class="tx-data">${formatarDataTx(t)}${catTag}</div>
+          </div>
+          <div class="tx-valor ${t._tipo}" style="${cursor}" ${onClickFn}>${sinal}${fmt(t.valor)}</div>
+          ${isOwnerOfTx?`<button class="tx-del" aria-label="Apagar lançamento" onclick="event.stopPropagation();${t._tipo==='in'?'delGanho':'delGasto'}('${t._key}')">×</button>`:''}
+        </div>`;
+    });
   }
 
   // SWIPE-TO-DELETE nas movimentações
   attachSwipe('tx-lista');
 
-  // META MENSAL
+  // 9. METAS E GUARDADO
   renderMeta();
+  renderMetasLimites();
+  const cm = document.getElementById('card-meta'), ml = document.getElementById('metas-limites'), cr = document.getElementById('card-reservas');
+  if(cr) cr.classList.toggle('sep', (cm && cm.style.display!=='none' && !!cm.innerHTML) || (ml && !!ml.innerHTML));
+  // O bloco do dia (dentro do Disponível) some se não tiver nada
+  const hb = document.getElementById('hoje-bloco');
+  if(hb) hb.style.display = [...hb.children].some(c=>c.style.display!=='none') ? '' : 'none';
+
+  animarBarras(document.getElementById('sec-meu'));
 }
+let _txVistos = null, _txCtx = null;
+
+// Um aviso do trilho. tom: 'alerta' (vermelho) | 'atencao' (laranja) | 'bom' (verde) | 'info' (lavanda)
+const _AV_ICONES = {
+  alerta:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>',
+  queda:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 17-8.5-8.5-5 5L2 7"/><path d="M16 17h6v-6"/></svg>',
+  subida:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></svg>',
+  conta:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  alvo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
+};
+function htmlAviso(tom, icone, titulo, sub, acao, onclick){
+  return `<div class="aviso-n ${tom}"${onclick?` onclick="${onclick}"`:''}><span class="av-ic">${_AV_ICONES[icone]||_AV_ICONES.alvo}</span>
+    <div style="min-width:0"><div class="av-t">${titulo}</div>${sub?`<div class="av-s">${sub}</div>`:''}${acao?`<span class="av-a">${acao}</span>`:''}</div></div>`;
+}
+function nomeDoMembroCurto(pid){ return ((membros.find(m=>m.id===pid)||{}).nome) || ''; }
+
+// ── DISPONÍVEL PARA GASTAR ──────────────────────────────────────────────────
+// Só mostra: os números são os de dinheiroDaTela (Saldo total − Comprometido − Reservado).
+function renderDisponivel(din){
+  const el = document.getElementById('card-disponivel');
+  if(!el) return;
+  if(!ehMesAtualAtivo() || !meuPerfil){ el.style.display = 'none'; return; }
+  const { saldoTotal, reservado, comprometido, disponivel } = din;
+  const f0 = v => (v < 0 ? '−' : '') + 'R$ ' + Math.round(Math.abs(v)).toLocaleString('pt-BR');
+  const vEl = document.getElementById('disp-valor');
+  vEl.textContent = fmtSigned(disponivel);
+  vEl.classList.toggle('neg', disponivel < 0);
+  document.getElementById('disp-sub').textContent = disponivel >= 0
+    ? `Saldo total ${f0(saldoTotal)} − Comprometido − Reservado`
+    : `As contas a pagar e o guardado passam do saldo total (${f0(saldoTotal)})`;
+  const base = disponivel >= 0 ? Math.max(saldoTotal, 0.01) : Math.max(comprometido + reservado, 0.01);
+  const seg = document.getElementById('disp-seg').children;
+  seg[0].dataset.w = comprometido / base * 100;
+  seg[1].dataset.w = reservado / base * 100;
+  seg[2].dataset.w = Math.max(0, disponivel) / base * 100;
+  document.getElementById('disp-leg').innerHTML = `
+    <div><span><i style="background:var(--c-comp)"></i>Comprometido</span><b>${f0(comprometido)}</b></div>
+    <div><span><i style="background:var(--c-res)"></i>Reservado</span><b>${f0(reservado)}</b></div>
+    <div><span><i style="background:var(--c-in)"></i>Disponível</span><b${disponivel<0?' class="neg"':''}>${f0(disponivel)}</b></div>`;
+  document.getElementById('disp-como').innerHTML = `
+    <div><b>Saldo total</b> = saldo inicial do mês + o que entrou − o que saiu (gastos e contas pagas).</div>
+    <div><b>Comprometido</b> = contas deste mês que ainda não foram pagas.</div>
+    <div><b>Reservado</b> = o que está guardado (reserva, espécie e cofrinho).</div>
+    <div><b>Disponível</b> = Saldo total − Comprometido − Reservado.</div>`;
+  el.style.display = '';
+}
+window.toggleComoCalcula = function(){
+  const c = document.getElementById('disp-como');
+  if(c) c.style.display = c.style.display === 'none' ? '' : 'none';
+};
+
+// ── PRÓXIMAS CONTAS ─────────────────────────────────────────────────────────
+// Até 3 contas do mês ainda não pagas (atrasadas primeiro, depois pelo dia). "Falta pagar" = Comprometido.
+function renderProximasContas(alvo, din){
+  const el = document.getElementById('card-proximas');
+  if(!el) return;
+  const todos = alvo === 'todos';
+  const doMes = filtrarMes(_dados.fixos).filter(f=>todos || f.pid===alvo);
+  if(!doMes.length){ el.style.display = 'none'; el.innerHTML = ''; return; }
+  const aPagar = doMes.filter(f=>f.pago!==true && !fixoPausado(f));
+  const atual = ehMesAtualAtivo(), hojeD = new Date().getDate();
+  const passado = mesParaIndice(getMesAtivo()) < mesParaIndice(getML());
+  const info = f => {
+    const d = parseInt(f.dia)||0;
+    if(passado) return { atr:true, t: d ? `venceu dia ${d}` : 'não foi paga' };
+    if(!atual || !d) return { atr:false, t: d ? `vence dia ${d}` : 'sem dia certo' };
+    const dif = d - hojeD;
+    if(dif < 0) return { atr:true, t:`atrasada há ${-dif} dia${-dif>1?'s':''}` };
+    if(dif === 0) return { atr:false, t:'vence hoje' };
+    return { atr:false, t:`vence em ${dif} dia${dif>1?'s':''}` };
+  };
+  const lista = aPagar.map(f=>({ f, ...info(f) }))
+    .sort((a,b)=>(b.atr - a.atr) || ((parseInt(a.f.dia)||99) - (parseInt(b.f.dia)||99)));
+  const mesAbrev = MESES[mesAtivoIdx].slice(0,3).toUpperCase();
+  const dono = f => todos && membros.length > 1 ? ' · ' + esc(nomeDoMembroCurto(f.pid)) : '';
+  el.innerHTML = `<div class="hc-tit"><h4>Próximas contas</h4><button class="hc-link" onclick="showSection('fixos',2)">Ver todas ›</button></div>
+    ${lista.length ? lista.slice(0,3).map(x=>`
+      <div class="conta-l" onclick="showSection('fixos',2)">
+        <div class="conta-data${x.atr?' atrasada':''}"><b>${parseInt(x.f.dia)||'–'}</b><small>${mesAbrev}</small></div>
+        <div class="conta-i"><div class="conta-n"><span>${esc(x.f.nome)}</span>${x.f.parc?`<span class="parc">${x.f.parc.n}/${x.f.parc.t}</span>`:''}</div>
+          <div class="conta-s${x.atr?' atr':''}">${x.t}${dono(x.f)}</div></div>
+        <div class="conta-v">${fmt(x.f.valor)}</div>
+      </div>`).join('') : `<div class="conta-ok">✓ Todas as contas do mês estão pagas</div>`}
+    ${lista.length > 3 ? `<div class="conta-mais">e mais ${lista.length-3} conta${lista.length-3>1?'s':''} a pagar</div>` : ''}
+    <div class="rodape-cartao"><span>Falta pagar este mês</span><b>${fmt(din.comprometido)}</b></div>`;
+  el.style.display = '';
+}
+
+// ── LIMITES QUE JÁ PASSARAM DE 70% (Metas e guardado) ───────────────────────
+function renderMetasLimites(){
+  const el = document.getElementById('metas-limites');
+  if(!el) return;
+  if(!ehMesAtualAtivo()){ el.innerHTML = ''; return; }
+  const allCats = getAllCats();
+  const itens = Object.entries(_limitesCat||{}).filter(([,v])=>Number(v)>0)
+    .map(([cat, lim])=>({ cat, lim:Number(lim), gasto:gastoCatMes(cat) }))
+    .map(x=>({ ...x, uso:usoDoLimite(x.gasto, x.lim) }))
+    .filter(x=>x.uso.pct >= 70).sort((a,b)=>b.uso.pct - a.uso.pct);
+  el.innerHTML = itens.map(x=>{
+    const info = allCats[x.cat] || {emoji:'📦'};
+    const cor = x.uso.chegou ? 'var(--red)' : 'var(--warn)';
+    const txt = x.uso.estourou ? `estourou ${fmt(x.uso.passou)}` : x.uso.chegou ? 'chegou no limite' : `sobram ${fmt(x.uso.sobra)}`;
+    return `<div class="meta clicavel" data-cat="${esc(x.cat)}" onclick="abrirLimiteCat(this.dataset.cat)">
+      <div class="meta-h"><span class="meta-n">Limite ${esc(info.emoji)} ${esc(x.cat)}</span><span class="meta-p" style="color:${cor}">${x.uso.pct}%</span></div>
+      <div class="meta-bar"><i data-k="lim-${esc(x.cat)}" data-w="${x.uso.barra}" style="background:${cor}"></i></div>
+      <div class="meta-s">${fmt(x.gasto)} de ${fmt(x.lim)} · ${txt}</div></div>`;
+  }).join('');
+}
+window.abrirLimitesResumo = function(){
+  showSection('resumo', 3);
+  setTimeout(()=>{
+    const el = [document.getElementById('rs-limites'), document.getElementById('rg-limites')].find(e=>e && e.offsetParent);
+    if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
+  }, 360);
+};
 
 window.toggleEntrouSaiu = function(tipo){
   const cardEntrou = document.getElementById('card-entrou-expandido');
@@ -2638,8 +2863,16 @@ function renderInsightsMes(target){
 function atualizarAvisos(){
   const box = document.getElementById('avisos'), trilho = document.getElementById('avisos-trilho');
   if(!box || !trilho) return;
-  const vis = [...trilho.children].filter(c=>c.style.display!=='none' && c.innerHTML.trim());
+  // Cada aviso é um "slide". O grupo dos avisos inteligentes (display:contents) entra com cada aviso dele.
+  const vis = [];
+  [...trilho.children].forEach(c=>{
+    if(c.style.display==='none' || !c.innerHTML.trim()) return;
+    if(c.classList.contains('avisos-grupo')) vis.push(...c.children); else vis.push(c);
+  });
   box.style.display = vis.length ? '' : 'none';
+  // Mudou o primeiro aviso (outra pessoa, outro mês, aviso novo urgente): volta para o começo
+  const primeiro = vis[0] ? (vis[0].id || vis[0].dataset.av || '') : '';
+  if(trilho.dataset.primeiro !== primeiro){ trilho.dataset.primeiro = primeiro; trilho.scrollLeft = 0; }
   const dots = document.getElementById('avisos-dots');
   const largura = trilho.clientWidth || 1;
   const atual = Math.max(0, Math.min(vis.length-1, Math.round(trilho.scrollLeft / largura)));
@@ -3424,7 +3657,12 @@ function renderJornadaChip(){
   const fogo = sq.atual>0
     ? `<b>🔥 ${sq.atual}</b> ${sq.atual===1?'dia seguido':'dias seguidos'}${eu && !sq.hojeFeito && planoDe(pid).dias.includes(new Date().getDay()) ? ' · <span class="jc-hoje">anote hoje</span>' : ''}`
     : (eu ? '<b>🔥</b> Anote hoje e comece sua sequência' : '<b>🔥 0</b> dias seguidos');
-  el.innerHTML = `<span class="jc-fogo">${fogo}</span><span class="jc-med">🏅 ${nM}/${MEDALHAS.length} ›</span>`;
+  // Selo pequeno no cartão do saldo: 🔥 N (o pontinho laranja = ainda não anotou hoje). O resto fica no título.
+  const lembrar = eu && !sq.hojeFeito && planoDe(pid).dias.includes(new Date().getDay());
+  el.innerHTML = `🔥 ${sq.atual}${lembrar ? '<i class="jc-ponto"></i>' : ''}`;
+  const dica = (sq.atual===1 ? '1 dia seguido' : `${sq.atual} dias seguidos`) + ` · 🏅 ${nM}/${MEDALHAS.length} medalhas` + (lembrar ? ' · anote hoje' : '');
+  el.title = dica; el.setAttribute('aria-label', 'Sua jornada: ' + dica);
+  void fogo;
   el.style.display = '';
 }
 window.abrirJornada = function(){
@@ -6188,34 +6426,18 @@ function renderMeta(){
   const restante = uso.sobra;
 
   let cor = 'var(--green)';
-  let bgCor = 'rgba(34,197,94,0.08)';
-  let msg = `✅ Faltam ${fmt(restante)} pra atingir`;
-  if(uso.estourou){ cor = 'var(--red)'; bgCor = 'rgba(239,68,68,0.08)'; msg = `🚨 Meta estourada em ${fmt(uso.passou)}`; }
-  else if(uso.chegou){ cor = 'var(--red)'; bgCor = 'rgba(239,68,68,0.08)'; msg = `🚨 Chegou no limite da meta`; }
-  else if(pct >= 80){ cor = 'var(--orange)'; bgCor = 'rgba(249,115,22,0.08)'; msg = `⚠️ Quase no limite — faltam ${fmt(restante)}`; }
-  else if(pct >= 50){ cor = 'var(--gold)'; bgCor = 'rgba(124,58,237,0.08)'; msg = `💡 Metade da meta usada`; }
+  let msg = `faltam ${fmt(restante)} pra atingir`;
+  if(uso.estourou){ cor = 'var(--red)'; msg = `🚨 estourou ${fmt(uso.passou)}`; }
+  else if(uso.chegou){ cor = 'var(--red)'; msg = `🚨 chegou no limite da meta`; }
+  else if(pct >= 80){ cor = 'var(--warn)'; msg = `⚠️ quase no limite: faltam ${fmt(restante)}`; }
+  else if(pct >= 50){ cor = 'var(--gold)'; msg = `metade da meta usada · faltam ${fmt(restante)}`; }
 
+  el.innerHTML = `<div class="meta">
+    <div class="meta-h"><span class="meta-n">Meta de gastos <button class="hc-link mini" onclick="definirMeta()">editar</button></span><span class="meta-p" style="color:${cor}">${uso.pct}%</span></div>
+    <div class="meta-bar"><i data-k="meta-gastos" data-w="${pct}" style="background:${cor}"></i></div>
+    <div class="meta-s">${fmt(totalGasto)} de ${fmt(_metaMensal)} · ${msg}</div></div>`;
   el.style.display = 'block';
-  el.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
-      <div style="display:flex;align-items:center;gap:7px">
-        <span style="font-size:16px">🎯</span>
-        <span style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:0.6px">Meta de gastos</span>
-      </div>
-      <button onclick="definirMeta()" style="background:none;border:none;color:var(--gold);font-size:12px;font-weight:600;cursor:pointer;padding:2px 0">Editar</button>
-    </div>
-    <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px">
-      <div style="font-size:26px;font-weight:800;color:${cor};font-family:'Inter',sans-serif;letter-spacing:-1px">${pct}%</div>
-      <div style="text-align:right">
-        <div style="font-size:13px;font-weight:700;color:${cor}">${fmt(totalGasto)}</div>
-        <div style="font-size:10px;color:var(--text3)">de ${fmt(_metaMensal)}</div>
-      </div>
-    </div>
-    <div style="height:8px;background:var(--surface2);border-radius:6px;overflow:hidden;margin-bottom:10px;border:1px solid var(--border)">
-      <div style="height:100%;width:${pct}%;background:${cor};border-radius:6px;transition:width 0.7s cubic-bezier(0.4,0,0.2,1)"></div>
-    </div>
-    <div style="font-size:12px;color:var(--text2);background:${bgCor};padding:7px 10px;border-radius:8px">${msg}</div>`;
-  el.style.display = 'block';
+  animarBarras(el);
 }
 
 // ── NOTIFICAÇÕES DE VENCIMENTO ──────────────────────────────────────────────
@@ -7599,6 +7821,202 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 .nav-label{font-size:11px}
 /* botões de destaque com o degradê roxo */
 .btn-gold,.toast-undo-btn{background:var(--pri-grad);color:#fff}
+/* ═══════════════════════════════════════════════════════
+   REDESIGN DO INÍCIO (17/12/2026) — protótipo aprovado
+   Cores dos gráficos e dos tons dos avisos nos dois temas.
+═══════════════════════════════════════════════════════ */
+:root{
+  --c-in:#27b17f; --c-out:#f06548; --c-saldo:#9d87f5; --c-ref:#6f6294; --c-res:#9d87f5; --c-comp:#f06548;
+  --grid:rgba(183,165,241,.10); --zero:rgba(183,165,241,.35); --tip-bg:#f6f4ff; --tip-text:#170c2c;
+  --warn:#fb923c; --warn-bg:rgba(251,146,60,.13); --out-bg:rgba(240,101,72,.13); --ok-bg:rgba(52,211,153,.10);
+  --sombra-card:none; --sk:#2a1c48; --sk2:#352557;
+}
+html[data-theme="light"]{
+  --c-in:#0f9d6e; --c-out:#e2552f; --c-saldo:#5b3fd9; --c-ref:#a69cc0; --c-res:#9d87f5; --c-comp:#e2552f;
+  --grid:rgba(23,12,44,.08); --zero:rgba(23,12,44,.28); --tip-bg:#170c2c; --tip-text:#f6f4ff;
+  --warn:#c2650a; --warn-bg:rgba(217,115,13,.11); --out-bg:rgba(226,85,47,.10); --ok-bg:rgba(15,157,110,.09);
+  --sombra-card:0 1px 2px rgba(23,12,44,.04),0 8px 24px -18px rgba(23,12,44,.25); --sk:#e8e3f5; --sk2:#f4f1fb;
+}
+#sec-meu{font-variant-numeric:tabular-nums}
+/* 1. cartão do saldo */
+#sec-meu .saldo-hero{border-radius:24px;padding:18px 18px 16px;color:#fff;position:relative;overflow:hidden;margin:4px 0 12px;text-align:left;
+  background:radial-gradient(120% 90% at 105% -10%,rgba(183,165,241,.30) 0,transparent 55%),linear-gradient(155deg,#5136cf 0%,#3d24a0 48%,#2a1868 100%);
+  box-shadow:0 18px 36px -18px rgba(48,27,96,.75);border:1px solid rgba(183,165,241,.22)}
+.hero-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px}
+#sec-meu .saldo-label{font-size:13px;color:rgba(255,255,255,.8);font-weight:500;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hero-acts{display:flex;gap:6px;align-items:center;flex-shrink:0}
+#sec-meu .jornada-chip{width:auto;margin:0;display:inline-flex;align-items:center;gap:4px;position:relative;font:700 12px 'Inter',sans-serif;background:rgba(255,255,255,.14);border:none;border-radius:20px;padding:6px 10px;color:#fff;cursor:pointer}
+.jc-ponto{position:absolute;top:2px;right:2px;width:8px;height:8px;border-radius:50%;background:#fb923c;box-shadow:0 0 0 2px #3d24a0}
+.olho-btn{width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.14);border:none;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.olho-btn svg{width:17px;height:17px}
+.olho-btn:active,#sec-meu .jornada-chip:active{transform:scale(.94)}
+.saldo-wrap{position:relative;height:46px;margin:4px 0 8px}
+#sec-meu .saldo-valor{font-size:38px;font-weight:800;letter-spacing:-1.2px;line-height:46px;margin:0;white-space:nowrap;background:none;-webkit-text-fill-color:#fff;color:#fff;font-family:'Inter',sans-serif}
+#sec-meu .saldo-valor.negativo{-webkit-text-fill-color:#fecaca;color:#fecaca}
+#sec-meu .saldo-valor.saldo-sai{position:absolute;left:0;top:0;pointer-events:none;animation:saldoSai .24s ease forwards}
+#sec-meu .saldo-valor.saldo-entra{animation:saldoEntra .28s ease}
+@keyframes saldoSai{to{transform:translateY(-14px);opacity:0}}
+@keyframes saldoEntra{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
+.saldo-delta{position:absolute;right:0;top:11px;font-size:13px;font-weight:700;padding:3px 9px;border-radius:20px;background:rgba(255,255,255,.18);color:#fff;opacity:0;pointer-events:none}
+.saldo-delta.mostra{animation:deltaSobe 1.6s ease forwards}
+@keyframes deltaSobe{0%{opacity:0;transform:translateY(8px)}15%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
+.saldo-comp{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;background:rgba(255,255,255,.13);border-radius:20px;padding:4px 10px;color:#fff;max-width:100%}
+.saldo-comp b{color:#86efc0}
+.saldo-comp b.ruim{color:#fecaca}
+#sec-meu .saldo-hero .cards-resumo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;padding:14px 0 0;border-top:1px solid rgba(255,255,255,.14);background:none;border-radius:0}
+#sec-meu .saldo-hero .mini-card{display:flex;align-items:center;gap:9px;min-width:0;background:transparent;border:none;padding:0;cursor:pointer;text-align:left}
+.hs-ic{width:30px;height:30px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.hs-ic svg{width:16px;height:16px}
+.hs-ic.in{background:rgba(52,211,153,.22);color:#86efc0}
+.hs-ic.out{background:rgba(248,113,113,.22);color:#fecaca}
+#sec-meu .saldo-hero .mini-card-label{font-size:11.5px;color:rgba(255,255,255,.72);font-weight:500;margin:0;text-transform:none;letter-spacing:0}
+#sec-meu .saldo-hero .mini-card-valor{font-size:15.5px;font-weight:700;color:#fff;white-space:nowrap}
+#sec-meu .saldo-hero .mini-card-count{font-size:10.5px;color:rgba(255,255,255,.6)}
+#sec-meu .saldo-hero .botoes-acao{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;padding:0}
+#sec-meu .saldo-hero .btn-grande{height:46px;padding:0 10px;border-radius:14px;border:none;font:700 15px 'Inter',sans-serif;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;cursor:pointer;box-shadow:none;transition:transform .12s}
+#sec-meu .saldo-hero .btn-grande:active{transform:scale(.97)}
+#sec-meu .saldo-hero .btn-grande i{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:16px;line-height:1;color:#fff;font-weight:700}
+#sec-meu .saldo-hero .btn-recebi{background:#fff;color:#170c2c}
+#sec-meu .saldo-hero .btn-recebi i{background:#0f9d6e}
+#sec-meu .saldo-hero .btn-gastei{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.22)}
+#sec-meu .saldo-hero .btn-gastei i{background:#e2552f}
+#sec-meu .saldo-hero .btn-titulo{font-size:15px;font-weight:700;letter-spacing:0}
+#sec-meu .jogo-card{margin-bottom:12px}
+/* cartões do Início */
+.hcard{padding:16px;margin-bottom:12px;border-radius:18px;box-shadow:var(--sombra-card)}
+.hc-tit{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.hc-tit h4{font-family:var(--fonte-marca);font-size:16px;font-weight:700;color:var(--text);letter-spacing:-.1px;min-width:0}
+.hc-tit small{font-size:12px;color:var(--text2);font-weight:500;white-space:nowrap}
+.hc-link{font:600 12.5px 'Inter',sans-serif;color:var(--gold);background:none;border:none;cursor:pointer;white-space:nowrap;padding:4px 0}
+.hc-link.mini{font-size:11.5px;padding:0 0 0 6px}
+.clicavel{cursor:pointer}
+/* 4. resumo do mês */
+.tres{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.k-l{font-size:12px;color:var(--text2);display:flex;align-items:center;gap:5px}
+.k-l i{width:7px;height:7px;border-radius:2px;display:inline-block}
+.k-v{font-size:16px;font-weight:700;margin-top:3px;letter-spacing:-.3px;white-space:nowrap;color:var(--text)}
+.k-s{font-size:11px;color:var(--text3);margin-top:1px}
+.barra-uso{height:6px;border-radius:4px;background:var(--surface3);margin-top:12px;overflow:hidden}
+.barra-uso i{display:block;height:100%;border-radius:4px;background:var(--c-out);width:0;transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.uso-t{font-size:12px;color:var(--text2);margin-top:6px}
+.linha-comp{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border);font-size:13px;color:var(--text2)}
+.linha-comp + .linha-comp{margin-top:0;padding-top:10px}
+#sec-meu #caixa-linha{display:flex;flex-direction:row;align-items:center;background:none;border-radius:0;padding:12px 0 0;margin-top:12px;font-size:13px;font-weight:400;color:var(--text2);cursor:default}
+#sec-meu #caixa-linha.clicavel{cursor:pointer}
+#sec-meu #caixa-linha + .linha-comp{margin-top:0;padding-top:10px}
+.linha-comp b{color:var(--text);font-weight:700;white-space:nowrap}
+/* 5. disponível */
+.disp-v{font-size:28px;font-weight:800;letter-spacing:-.8px;color:var(--text);margin-top:2px}
+.disp-v.neg,.seg-leg b.neg{color:var(--red)}
+.disp-s{font-size:12.5px;color:var(--text2)}
+.seg{display:flex;gap:2px;height:10px;border-radius:6px;overflow:hidden;margin:14px 0 10px;background:var(--surface3)}
+.seg i{display:block;height:100%;width:0;transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.seg-leg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.seg-leg div{font-size:11.5px;color:var(--text2);min-width:0}
+.seg-leg span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.seg-leg span i{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+.seg-leg b{display:block;font-size:13.5px;color:var(--text);font-weight:700;margin-top:2px;white-space:nowrap}
+.disp-como{margin-top:12px;background:var(--surface2);border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.5;color:var(--text2)}
+.disp-como b{color:var(--text)}
+.hoje-bloco{margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
+#card-disponivel #hoje-wrap .sec-mini{margin:0 2px 8px}
+#card-disponivel #plano-dia{margin-top:0}
+#card-disponivel #hoje-wrap + #plano-dia{margin-top:10px}
+#card-disponivel .pd-card{background:none;border:none;padding:0;box-shadow:none}
+#card-disponivel .pd-box{background:var(--surface2);border:none;border-radius:14px}
+/* 6. próximas contas */
+.conta-l{display:flex;align-items:center;gap:11px;padding:9px 0;cursor:pointer}
+.conta-l + .conta-l{border-top:1px solid var(--border)}
+.conta-data{width:42px;height:44px;border-radius:12px;background:var(--surface2);display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;color:var(--text)}
+.conta-data b{font-size:16px;font-weight:800;line-height:1}
+.conta-data small{font-size:9.5px;font-weight:700;color:var(--text2);letter-spacing:.4px;margin-top:2px}
+.conta-data.atrasada{background:var(--out-bg);color:var(--red)}
+.conta-data.atrasada small{color:var(--red)}
+.conta-i{min-width:0;flex:1}
+.conta-n{font-size:14px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:6px;min-width:0}
+.conta-n > span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.parc{font-size:10.5px;font-weight:700;color:var(--gold);background:var(--gold-bg);padding:1px 6px;border-radius:6px;flex-shrink:0}
+.conta-s{font-size:12px;color:var(--text2)}
+.conta-s.atr{color:var(--red);font-weight:600}
+.conta-v{margin-left:auto;font-weight:700;font-size:14px;white-space:nowrap;color:var(--text)}
+.conta-ok{font-size:13px;color:var(--in);font-weight:600;padding:4px 0 2px}
+.conta-mais{font-size:12px;color:var(--text3);padding:2px 0 0 53px}
+.rodape-cartao{font-size:12.5px;color:var(--text2);margin-top:8px;padding-top:10px;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:8px}
+.rodape-cartao b{color:var(--text)}
+/* 8. renda do mês */
+.renda-bar{position:relative;height:12px;border-radius:7px;background:var(--surface3);margin:4px 0 6px}
+.renda-bar .ja{position:absolute;left:0;top:0;bottom:0;border-radius:7px 0 0 7px;background:var(--c-in);width:0;transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.renda-bar .est{position:absolute;top:0;bottom:0;border-radius:0 7px 7px 0;width:0;transition:width .8s cubic-bezier(.2,.8,.2,1);background:repeating-linear-gradient(135deg,var(--c-ref) 0 3px,transparent 3px 7px);opacity:.8}
+.renda-bar .mk{position:absolute;top:-4px;width:2px;height:20px;border-radius:1px;margin-left:-1px}
+.renda-bar .mk.media,.mk-leg.media{background:var(--text3)}
+.renda-bar .mk.meta,.mk-leg.meta{background:var(--text)}
+.mk-leg{display:inline-block;width:2px;height:10px;border-radius:1px;margin:0 4px -1px 0}
+.renda-esc{display:flex;justify-content:space-between;font-size:10.5px;color:var(--text3);margin-bottom:6px}
+.renda-l{display:flex;align-items:center;gap:10px;padding:8px 0}
+.renda-l + .renda-l{border-top:1px solid var(--border)}
+.renda-l .e{width:30px;height:30px;border-radius:10px;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.renda-l .n{font-size:13.5px;font-weight:600;color:var(--text)}
+.renda-l .s{font-size:11.5px;color:var(--text2);line-height:1.35}
+.renda-l .val{margin-left:auto;font-size:14.5px;font-weight:700;white-space:nowrap;text-align:right;color:var(--text);padding-left:6px}
+.renda-l.estimativa .n,.renda-l.estimativa .val{color:var(--text2);font-weight:600}
+.renda-l.estimativa .val{font-style:italic}
+/* 9. metas e guardado */
+.meta + .meta{margin-top:14px}
+.meta-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.meta-n{font-size:13.5px;font-weight:600;color:var(--text)}
+.meta-p{font-size:13px;font-weight:700}
+.meta-bar{height:8px;border-radius:5px;background:var(--surface3);margin-top:7px;position:relative;overflow:hidden}
+.meta-bar > i{display:block;height:100%;border-radius:5px;width:0;transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.meta-s{font-size:12px;color:var(--text2);margin-top:5px}
+#card-metas #metas-limites:not(:empty){margin-top:14px}
+#card-metas #card-meta:empty + #metas-limites:not(:empty){margin-top:0}
+#card-metas #card-reservas{margin:0}
+#card-metas #card-reservas.sep{margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
+#card-metas .res-h{font-size:12.5px;font-weight:600;color:var(--text2);text-transform:none;letter-spacing:0;margin-bottom:8px}
+#card-metas .res-tile{background:var(--surface2);border:none;border-radius:13px;padding:10px}
+#card-metas .res-novo{background:transparent;border:1.5px dashed var(--border2)}
+/* 10. últimas movimentações */
+#card-tx .dia-group{margin-bottom:4px}
+#card-tx .dia-header{border-bottom:none;padding:4px 0 2px;margin:0;font-size:12px}
+#card-tx .dia-group + .dia-group{margin-top:8px}
+#card-tx .tx-item{border-bottom:none;padding:9px 0}
+#card-tx .tx-valor.out{color:var(--text)}
+.tx-item.tx-novo{animation:txEntra .45s cubic-bezier(.2,.8,.2,1);background:var(--gold-bg);border-radius:12px;transition:background 1.2s .6s}
+@keyframes txEntra{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+/* 3. avisos em 4 tons */
+.avisos-grupo{display:contents}
+.aviso-n{display:flex;gap:11px;align-items:flex-start;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px 13px;box-shadow:var(--sombra-card);cursor:default}
+.aviso-n[onclick]{cursor:pointer}
+.av-ic{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.av-ic svg{width:17px;height:17px}
+.aviso-n.atencao .av-ic{background:var(--warn-bg);color:var(--warn)}
+.aviso-n.bom .av-ic{background:var(--ok-bg);color:var(--in)}
+.aviso-n.info .av-ic{background:var(--gold-bg);color:var(--gold)}
+.aviso-n.alerta .av-ic{background:var(--out-bg);color:var(--red)}
+.aviso-n.atencao{border-left:3px solid var(--warn)}
+.aviso-n.alerta{border-left:3px solid var(--red)}
+.av-t{font-size:13.5px;font-weight:700;color:var(--text);line-height:1.3}
+.av-s{font-size:12.5px;color:var(--text2);margin-top:2px;line-height:1.4}
+.av-a{font-size:12px;font-weight:600;color:var(--gold);margin-top:5px;display:inline-block}
+/* avisos que já existiam (DAS, Comece por aqui, semana, lucro/repetidos) ganham o tom pela borda */
+.avisos-trilho > [data-tom] > *{border-radius:16px;box-shadow:var(--sombra-card)}
+.avisos-trilho > [data-tom="alerta"] > :not(.aviso-n){border-left:3px solid var(--red)}
+.avisos-trilho > [data-tom="atencao"] > :not(.aviso-n){border-left:3px solid var(--warn)}
+.avisos-trilho > [data-tom="bom"] > :not(.aviso-n){border-left:3px solid var(--in)}
+.avisos-trilho > [data-tom="info"] > :not(.aviso-n){border-left:3px solid var(--lavanda)}
+.avisos-trilho .card-title{font-family:var(--fonte-marca);font-size:14.5px;font-weight:700;color:var(--text);text-transform:none;letter-spacing:0}
+.avisos-trilho .ins-t{font-family:var(--fonte-marca);font-size:14px;color:var(--text);text-transform:none;letter-spacing:0}
+/* títulos pequenos sem MAIÚSCULAS, com a fonte da marca */
+.sec-mini,.section-titulo,.res-h,.card-title{text-transform:none;letter-spacing:0}
+.card-title{font-family:var(--fonte-marca);font-size:15px;color:var(--text)}
+.sec-mini{font-family:var(--fonte-marca);font-size:14px;color:var(--text)}
+.sec-mini span+span{font-family:'Inter',sans-serif;font-size:12px;color:var(--text2)}
+/* valores escondidos */
+html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
+@media (prefers-reduced-motion: reduce){
+  #sec-meu .saldo-valor.saldo-sai{display:none}
+  .saldo-delta.mostra{animation:none;opacity:0}
+}
 </style>
 </head>
 <body>
@@ -7763,80 +8181,42 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
         <div class="sk" style="height:120px;border-radius:18px;"></div>
       </div>
 
-      <!-- SALDO HERO -->
+      <!-- AVISO DO PLANO (teste/assinatura) -->
       <div id="aviso-plano" style="display:none"></div>
-      <!-- BOTÕES GRANDES (no topo: o mais usado primeiro) -->
-      <div class="botoes-acao" id="botoes-acao">
-        <button class="btn-grande btn-recebi" onclick="abrirModal('in')">
-          <div class="btn-icon">💰</div>
-          <div class="btn-titulo">Recebi</div>
-          <div class="btn-sub">Lançar entrada</div>
-        </button>
-        <button class="btn-grande btn-gastei" onclick="abrirModal('out')">
-          <div class="btn-icon">💸</div>
-          <div class="btn-titulo">Gastei</div>
-          <div class="btn-sub">Lançar saída</div>
-        </button>
-      </div>
 
-      <div class="saldo-hero">
-        <div class="saldo-label" id="saldo-label">Seu saldo do mês</div>
-        <div class="saldo-valor" id="meu-saldo">R$ 0</div>
-        <div class="mensagem-status" id="msg-status">Comece lançando uma entrada</div>
-        <div id="saldo-comparacao" style="display:none;margin-top:8px;font-size:12px;font-weight:600;opacity:0.85"></div>
-        <div id="previsao-mes" class="previsao-mes" style="display:none"></div>
-        <div id="caixa-linha" onclick="abrirEditarCaixa()" style="display:none">
-          <span>💰 Saldo inicial do mês: <strong id="caixa-valor">R$ 0,00</strong> <span id="caixa-edit-ic" style="opacity:0.7">✏️</span></span>
-          <small class="caixa-sub">dinheiro que você já tinha ao começar o mês</small>
+      <!-- 1. CARTÃO DO SALDO: saldo total, olho, comparação, entrou/saiu e Recebi/Gastei -->
+      <div class="saldo-hero" id="saldo-hero">
+        <div class="hero-top">
+          <span class="saldo-label" id="saldo-label">Saldo total</span>
+          <div class="hero-acts">
+            <!-- JORNADA: selo da sequência (abre a jornada) -->
+            <button class="jornada-chip" id="jornada-chip" style="display:none" onclick="abrirJornada()"></button>
+            <button class="olho-btn" id="olho-btn" onclick="alternarOlho()" aria-label="Esconder valores" title="Esconder valores"></button>
+          </div>
         </div>
-        <!-- ENTROU / SAIU (dentro do cartão, como no protótipo) -->
+        <div class="saldo-wrap"><div class="saldo-valor" id="meu-saldo">R$ 0</div><span class="saldo-delta" id="saldo-delta" aria-hidden="true"></span></div>
+        <div id="saldo-comparacao" class="saldo-comp" style="display:none"></div>
+        <!-- ENTROU / SAIU (tocar abre a lista do mês) -->
         <div class="cards-resumo">
           <div class="mini-card entrou" onclick="toggleEntrouSaiu('entrou')">
-            <div class="mini-card-label">Entrou ›</div>
+            <span class="hs-ic in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>
+            <div><div class="mini-card-label">Entrou ›</div>
             <div class="mini-card-valor" id="meu-ganho">R$ 0</div>
-            <div class="mini-card-count" id="meu-ganho-count"></div>
+            <div class="mini-card-count" id="meu-ganho-count"></div></div>
           </div>
           <div class="mini-card saiu" onclick="toggleEntrouSaiu('saiu')">
-            <div class="mini-card-label">Saiu ›</div>
+            <span class="hs-ic out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></span>
+            <div><div class="mini-card-label">Saiu ›</div>
             <div class="mini-card-valor" id="meu-gasto-total">R$ 0</div>
-            <div class="mini-card-count" id="meu-gasto-count"></div>
+            <div class="mini-card-count" id="meu-gasto-count"></div></div>
           </div>
         </div>
-        <div class="hero-barra" id="hero-barra-wrap"><i id="hero-barra"></i></div>
-        <div class="hero-barra-t" id="hero-barra-t"></div>
-      </div>
-
-      <!-- JORNADA: sequência e medalhas (abre a tela do jogo) -->
-      <button class="jornada-chip" id="jornada-chip" style="display:none" onclick="abrirJornada()"></button>
-      <div class="jogo-card" id="jogo-card" style="display:none"></div>
-
-      <!-- HOJE: quem já lançou o dia -->
-      <div id="hoje-wrap" style="display:none">
-        <div class="sec-mini"><span>Hoje</span><span id="hoje-dia"></span></div>
-        <div class="hoje-duo" id="hoje-duo"></div>
-      </div>
-
-      <!-- PLANO DO DIA: meta de hoje, pode gastar hoje, fechar o dia -->
-      <div id="plano-dia" style="display:none"></div>
-
-      <!-- AVISOS: um espaço só, um aviso de cada vez (passa para o lado) -->
-      <div class="avisos" id="avisos" style="display:none">
-        <div class="avisos-trilho" id="avisos-trilho">
-          <div id="alerta-vencimento" style="display:none"></div>
-          <div id="aviso-das" style="display:none"></div>
-          <div id="guia-inicio" style="display:none"></div>
-          <div id="resumo-semana" style="display:none"></div>
-          <div id="insights-mes" style="display:none"></div>
+        <!-- BOTÕES RECEBI / GASTEI (dentro do cartão, sem rolar) -->
+        <div class="botoes-acao" id="botoes-acao">
+          <button class="btn-grande btn-recebi" onclick="abrirModal('in')"><i>+</i><span class="btn-titulo">Recebi</span></button>
+          <button class="btn-grande btn-gastei" onclick="abrirModal('out')"><i>−</i><span class="btn-titulo">Gastei</span></button>
         </div>
-        <div class="avisos-dots" id="avisos-dots"></div>
       </div>
-
-      <!-- META MENSAL (só aparece se a pessoa definiu; definir fica no Resumo) -->
-      <div id="card-meta" class="card card-gold" style="display:none;margin-bottom:12px"></div>
-
-      <!-- GUARDADO: reservas + cofrinho numa linha -->
-      <div id="card-reservas" class="card" style="margin-bottom:12px"></div>
-      <div id="card-cofrinho" style="margin-bottom:12px"></div>
 
       <!-- EXPANDIDO ENTROU/SAIU -->
       <div id="card-entrou-expandido" style="display:none">
@@ -7853,6 +8233,22 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
         </div>
       </div>
 
+      <!-- 2. MODO JOGO: cartão do jogo logo abaixo do saldo -->
+      <div class="jogo-card" id="jogo-card" style="display:none"></div>
+
+      <!-- 3. AVISOS: um espaço só, um aviso de cada vez (passa para o lado). Tons: alerta, atencao, bom, info -->
+      <div class="avisos" id="avisos" style="display:none">
+        <div class="avisos-trilho" id="avisos-trilho">
+          <div id="alerta-vencimento" data-tom="alerta" style="display:none"></div>
+          <div id="avisos-inteligentes" class="avisos-grupo" style="display:none"></div>
+          <div id="aviso-das" data-tom="atencao" style="display:none"></div>
+          <div id="guia-inicio" data-tom="info" style="display:none"></div>
+          <div id="resumo-semana" data-tom="info" style="display:none"></div>
+          <div id="insights-mes" data-tom="bom" style="display:none"></div>
+        </div>
+        <div class="avisos-dots" id="avisos-dots"></div>
+      </div>
+
       <!-- ESTADO VAZIO -->
       <div id="empty-state" style="display:none">
         <div class="empty-state-wrap">
@@ -7862,12 +8258,64 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
         </div>
       </div>
 
-      <!-- ÚLTIMAS MOVIMENTAÇÕES -->
-      <div id="card-tx" style="display:none">
-        <div class="section-titulo">⏱️ Últimas movimentações <button class="expandir-btn" id="btn-ver-todas" onclick="abrirLancamentos('tudo')" style="background:var(--gold-bg);border:1px solid var(--border2);color:var(--gold);cursor:pointer;font-size:11px;font-weight:600;padding:3px 10px;border-radius:8px;margin-left:auto;font-family:inherit">Ver todas ›</button></div>
-        <div class="tx-card">
-          <div id="tx-lista"></div>
+      <!-- 4. RESUMO DO MÊS: entrou, saiu, sobrou e comprometido -->
+      <div class="card hcard" id="card-resumo-mes" style="display:none">
+        <div class="hc-tit"><h4 id="rmes-titulo">Resumo do mês</h4><small id="rmes-sub"></small></div>
+        <div class="tres">
+          <div><div class="k-l"><i style="background:var(--c-in)"></i>Entrou</div><div class="k-v" id="rmes-entrou"></div><div class="k-s" id="rmes-entrou-n"></div></div>
+          <div><div class="k-l"><i style="background:var(--c-out)"></i>Saiu</div><div class="k-v" id="rmes-saiu"></div><div class="k-s" id="rmes-saiu-n"></div></div>
+          <div><div class="k-l">Sobrou</div><div class="k-v" id="rmes-sobrou"></div><div class="k-s">entrou − saiu</div></div>
         </div>
+        <div class="barra-uso" id="hero-barra-wrap"><i id="hero-barra" data-k="uso"></i></div>
+        <div class="uso-t" id="hero-barra-t"></div>
+        <div class="linha-comp clicavel" id="caixa-linha" onclick="abrirEditarCaixa()" style="display:none">
+          <span>Saldo inicial do mês <span id="caixa-edit-ic">✏️</span></span><b id="caixa-valor">R$ 0,00</b>
+        </div>
+        <div class="linha-comp"><span>Comprometido (contas a pagar)</span><b id="rmes-comp"></b></div>
+      </div>
+
+      <!-- 5. DISPONÍVEL PARA GASTAR (os 4 números vêm de dinheiroDaTela) + o dia de hoje -->
+      <div class="card hcard" id="card-disponivel" style="display:none">
+        <div class="hc-tit" style="margin-bottom:2px"><h4>Disponível para gastar</h4><button class="hc-link" onclick="toggleComoCalcula()">Como calcula?</button></div>
+        <div class="disp-v" id="disp-valor"></div>
+        <div class="disp-s" id="disp-sub"></div>
+        <div class="seg" id="disp-seg"><i data-k="seg-c" style="background:var(--c-comp)"></i><i data-k="seg-r" style="background:var(--c-res)"></i><i data-k="seg-d" style="background:var(--c-in)"></i></div>
+        <div class="seg-leg" id="disp-leg"></div>
+        <div class="disp-como" id="disp-como" style="display:none"></div>
+        <div class="hoje-bloco" id="hoje-bloco">
+          <!-- HOJE: quem já lançou o dia (Todos com 2+ pessoas; tocar abre as entradas da pessoa) -->
+          <div id="hoje-wrap" style="display:none">
+            <div class="sec-mini"><span>Hoje</span><span id="hoje-dia"></span></div>
+            <div class="hoje-duo" id="hoje-duo"></div>
+          </div>
+          <!-- PLANO DO DIA: meta de hoje, limite planejado, fechar o dia -->
+          <div id="plano-dia" style="display:none"></div>
+        </div>
+      </div>
+      <!-- Fora do mês de hoje o Disponível some, mas o dia de hoje continua aqui -->
+
+      <!-- 6. PRÓXIMAS CONTAS -->
+      <div class="card hcard" id="card-proximas" style="display:none"></div>
+
+      <!-- 7. GRÁFICO: saldo dia a dia x mês passado, ou entrou x saiu por semana -->
+      <div class="card hcard" id="card-grafico-home" style="display:none"></div>
+
+      <!-- 8. RENDA DO MÊS (rendaDoMes / renderRendaMes) -->
+      <div id="previsao-mes" class="card hcard renda-card" style="display:none"></div>
+
+      <!-- 9. METAS E GUARDADO: meta de gastos, limites perto do fim e reservas/cofrinho -->
+      <div class="card hcard" id="card-metas">
+        <div class="hc-tit"><h4>Metas e guardado</h4><button class="hc-link" onclick="abrirLimitesResumo()">Ajustar ›</button></div>
+        <div id="card-meta" style="display:none"></div>
+        <div id="metas-limites"></div>
+        <div id="card-reservas"></div>
+      </div>
+      <div id="card-cofrinho" style="margin-bottom:12px"></div>
+
+      <!-- 10. ÚLTIMAS MOVIMENTAÇÕES (separadas por dia) -->
+      <div class="card hcard" id="card-tx" style="display:none">
+        <div class="hc-tit"><h4>Últimas movimentações</h4><button class="hc-link" id="btn-ver-todas" onclick="abrirLancamentos('tudo')">Ver todas ›</button></div>
+        <div id="tx-lista"></div>
       </div>
 
       <!-- placeholders escondidos pra compat com renderMeu antigo (não usados no novo layout) -->
