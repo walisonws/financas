@@ -450,17 +450,6 @@ window.confirmOk = function(){
   _fecharOverlay('modal-confirm', ()=>{ if(cb) cb(); });
 };
 
-function animarContador(el, from, to){
-  const dur = 500, start = performance.now(), diff = to - from;
-  function tick(now){
-    const p = Math.min((now - start) / dur, 1);
-    const ease = 1 - Math.pow(1 - p, 3);
-    el.textContent = fmtSigned(from + diff * ease);
-    if(p < 1) requestAnimationFrame(tick);
-    else el.textContent = fmtSigned(to);
-  }
-  requestAnimationFrame(tick);
-}
 
 // ── HAPTIC FEEDBACK ────────────────────────────────────────────────────────
 function haptic(ms=20){ try{ navigator.vibrate && navigator.vibrate(ms); }catch(e){} }
@@ -839,7 +828,13 @@ const _cacheChave = ()=>'grana_cache_'+grupoCode;
 let _cacheTimer = null;
 function guardarCache(){
   clearTimeout(_cacheTimer);
-  _cacheTimer = setTimeout(()=>{
+  _cacheTimer = setTimeout(_gravarCacheAgora, 1000);
+}
+// Grava a cópia do aparelho já. Também roda quando o app sai da tela ou fecha, para a cópia
+// não ficar um passo atrás (ex.: marcou uma conta e fechou o app antes de 1 segundo).
+function _gravarCacheAgora(){
+  clearTimeout(_cacheTimer); _cacheTimer = null;
+  if(!grupoCode || !_dadosFrescos) return;
     try{
       localStorage.setItem(_cacheChave(), JSON.stringify({
         v:1, ts:Date.now(), membros, info:_info, cofrinho:_cofrinho, cofreMovs:_cofreMovs,
@@ -848,8 +843,9 @@ function guardarCache(){
         dados:{ ganhos:_dados.ganhos, gastos:_dados.gastos, fixos:_dados.fixos, caixa:_dados.caixa }
       }));
     }catch(e){ /* sem espaço: tudo bem, só abre um pouco mais devagar */ }
-  }, 1000);
 }
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden' && _cacheTimer) _gravarCacheAgora(); });
+window.addEventListener('pagehide', ()=>{ if(_cacheTimer) _gravarCacheAgora(); });
 function lerCacheDados(){
   let c = null;
   try{ c = JSON.parse(localStorage.getItem(_cacheChave())||'null'); }catch(e){}
@@ -873,8 +869,27 @@ function renderTudoLogo(){
 }
 
 // ── LISTENERS ──────────────────────────────────────────────────────────────
+// Ao abrir, a tela mostra a cópia do aparelho. Entradas, gastos, contas e saldo inicial chegam do banco
+// separados; só trocamos a cópia quando os quatro chegaram, para nunca somar um pedaço novo com um velho.
+let _dadosFrescos = false, _chegados = new Set(), _pendentes = {}, _frescosTimer = null;
+function _aplicarPendentes(){
+  clearTimeout(_frescosTimer);
+  Object.assign(_dados, _pendentes); _pendentes = {};
+  _dadosFrescos = true;
+  guardarCache(); renderTudoLogo();
+  gerarFixosRecorrentes(); // recorrência mensal (roda 1x por sessão)
+}
+function _receberDados(k, valor){
+  if(_dadosFrescos){ _dados[k] = valor; guardarCache(); renderTudoLogo(); return true; }
+  _pendentes[k] = valor; _chegados.add(k);
+  // Se algum pedaço demorar demais (ex.: sem permissão), mostra o que já chegou em vez de ficar preso na cópia.
+  if(!_frescosTimer) _frescosTimer = setTimeout(_aplicarPendentes, 8000);
+  if(['ganhos','gastos','fixos','caixa'].every(x=>_chegados.has(x))) _aplicarPendentes();
+  return false;
+}
 function escutarDados(){
   _dados = { ganhos:[], gastos:[], fixos:[], historico:[], caixa:{} };
+  _dadosFrescos = false; _chegados = new Set(); _pendentes = {}; clearTimeout(_frescosTimer); _frescosTimer = null;
   if(lerCacheDados()){
     try{ renderNavMembros(); renderTudo(); }catch(e){ console.warn('cache', e); }
   }
@@ -925,33 +940,11 @@ function escutarDados(){
     renderNavMembros();
     renderCofrinho(); // a divisão por pessoa depende da lista de membros
   });
-  onValue(ref(db,`grupos/${grupoCode}/ganhos`), snap=>{
-    guardarCache();
-    _dados.ganhos = snap.val()
-      ? Object.entries(snap.val()).map(([k,v])=>({...v, _key:k}))
-      : [];
-    renderTudoLogo();
-  });
-  onValue(ref(db,`grupos/${grupoCode}/gastos`), snap=>{
-    guardarCache();
-    _dados.gastos = snap.val()
-      ? Object.entries(snap.val()).map(([k,v])=>({...v, _key:k}))
-      : [];
-    renderTudoLogo();
-  });
-  onValue(ref(db,`grupos/${grupoCode}/fixos`), snap=>{
-    guardarCache();
-    _dados.fixos = snap.val()
-      ? Object.entries(snap.val()).map(([k,v])=>({...v, _key:k}))
-      : [];
-    renderTudoLogo();
-    gerarFixosRecorrentes(); // recorrência mensal (roda 1x por sessão)
-  });
-  onValue(ref(db,`grupos/${grupoCode}/caixa`), snap=>{
-    guardarCache();
-    _dados.caixa = snap.val() || {};
-    renderTudoLogo();
-  });
+  const lista = snap => snap.val() ? Object.entries(snap.val()).map(([k,v])=>({...v, _key:k})) : [];
+  onValue(ref(db,`grupos/${grupoCode}/ganhos`), snap=>{ _receberDados('ganhos', lista(snap)); });
+  onValue(ref(db,`grupos/${grupoCode}/gastos`), snap=>{ _receberDados('gastos', lista(snap)); });
+  onValue(ref(db,`grupos/${grupoCode}/fixos`),  snap=>{ if(_receberDados('fixos', lista(snap))) gerarFixosRecorrentes(); });
+  onValue(ref(db,`grupos/${grupoCode}/caixa`),  snap=>{ _receberDados('caixa', snap.val() || {}); });
   onValue(ref(db,`grupos/${grupoCode}/cofrinho`), snap=>{
     guardarCache();
     _cofrinho = snap.val() || null;
@@ -1274,17 +1267,17 @@ function renderMeu(){
   // SALDO HERO
   const saldoEl = document.getElementById('meu-saldo');
   saldoEl.classList.toggle('negativo', saldo < 0);
-  // Só anima o contador quando o valor muda DENTRO do mesmo contexto (mesma pessoa + mesmo mês).
-  // Ao trocar de aba de membro ou de mês, apenas exibe o novo valor — sem animar entre números
-  // de contextos diferentes (evita impressão de ganho/perda que não aconteceu).
+  // O saldo aparece sempre já no valor final (sem "contar" de um número ao outro): a contagem mostrava
+  // valores no meio do caminho e, com duas mudanças seguidas, duas contagens brigavam pela tela.
   const ctxSaldo = (target||'') + '|' + getMesAtivo();
-  if(_prevSaldo !== null && _prevSaldo !== saldo && _prevSaldoCtx === ctxSaldo){
-    animarContador(saldoEl, _prevSaldo, saldo);
-  } else {
-    saldoEl.textContent = fmtSigned(saldo);
-    saldoEl.classList.remove('pop');
-    requestAnimationFrame(()=>saldoEl.classList.add('pop'));
-    setTimeout(()=>saldoEl.classList.remove('pop'), 400);
+  const txtSaldo = fmtSigned(saldo);
+  if(saldoEl.textContent !== txtSaldo){
+    saldoEl.textContent = txtSaldo;
+    if(_prevSaldoCtx === ctxSaldo){
+      saldoEl.classList.remove('pop');
+      requestAnimationFrame(()=>saldoEl.classList.add('pop'));
+      setTimeout(()=>saldoEl.classList.remove('pop'), 400);
+    }
   }
   _prevSaldo = saldo;
   _prevSaldoCtx = ctxSaldo;
@@ -1477,9 +1470,9 @@ function renderMeu(){
   }
   const ocultas = Math.max(0, todasTx.length - tx.length);
 
-  // Atualiza o rótulo do botão "Ver todas" com a contagem do que está oculto.
+  // "Ver todos (N)": N = todos os lançamentos do mês (o que a aba Lançamentos vai mostrar), não só os escondidos.
   const verBtn = document.getElementById('btn-ver-todas');
-  if(verBtn) verBtn.textContent = ocultas > 0 ? `Ver todos (${ocultas}) ›` : 'Ver todos ›';
+  if(verBtn) verBtn.textContent = ocultas > 0 ? `Ver todos (${todasTx.length}) ›` : 'Ver todos ›';
 
   const emptyEl = document.getElementById('empty-state');
   if(todasTx.length === 0){
@@ -2110,12 +2103,26 @@ function renderPlanoDia(target){
     else if(entrou > 0) metaS = `faltam ${fmt0(meta-entrou)}`;
     else metaS = 'ainda não lançou';
   }
-  // Pode gastar hoje
+  // Limite planejado (vem do plano do dia). Não incentiva gastar se o saldo do mês está negativo
+  // ou se tem conta atrasada: no lugar, mostra um aviso.
+  const doMes = arr => filtrarMes(arr).filter(x=>pessoas.includes(x.pid));
+  const saldoMes = pessoas.reduce((a,pid)=>a+getCaixa(pid),0) + _somaV(doMes(_dados.ganhos))
+    - _somaV(doMes(_dados.gastos)) - _somaV(doMes(_dados.fixos).filter(f=>f.pago===true));
+  const diaHj = new Date().getDate();
+  const atrasadas = doMes(_dados.fixos).filter(f=>!f.pago && !fixoPausado(f) && f.dia && Number(f.dia) < diaHj);
   const sobra = cota - gasto;
-  let gastV = fmt0(Math.max(0,sobra)), gastS, gastCls='';
-  if(sobra < -0.5){ gastV = fmt0(0); gastCls='mal'; gastS = `passou ${fmt0(-sobra)} do combinado`; }
+  let gastL = '🛒 Limite planejado', gastV = fmt0(Math.max(0,sobra)), gastS, gastCls='';
+  if(saldoMes < -0.5 || atrasadas.length){
+    gastL = '⚠️ Segure os gastos'; gastCls = 'mal aviso';
+    gastV = saldoMes < -0.5 ? `−${fmt0(-saldoMes)}` : `${atrasadas.length} atrasada${atrasadas.length>1?'s':''}`;
+    const partes = [];
+    if(saldoMes < -0.5) partes.push('saldo do mês negativo');
+    if(atrasadas.length) partes.push(`conta atrasada: ${atrasadas.slice(0,2).map(f=>esc(f.nome)).join(', ')}${atrasadas.length>2?'…':''}`);
+    gastS = partes.join(' · ') + '. Só o essencial hoje.';
+  }
+  else if(sobra < -0.5){ gastV = fmt0(0); gastCls='mal'; gastS = `passou ${fmt0(-sobra)} do combinado`; }
   else if(gasto > 0) gastS = `já gastou ${fmt0(gasto)} hoje`;
-  else gastS = 'sem apertar o mês';
+  else gastS = 'pelo seu plano do mês';
 
   const semCofre = !(_cofrinho && _cofrinho.alvo);
   el.innerHTML = `<div class="pd-card">
@@ -2127,7 +2134,7 @@ function renderPlanoDia(target){
         ${folga?'':`<div class="pd-bar"><i style="width:${pctMeta}%"></i></div>`}
       </div>
       <div class="pd-box ${gastCls}">
-        <div class="pd-l">🛒 Pode gastar hoje</div>
+        <div class="pd-l">${gastL}</div>
         <div class="pd-v">${gastV}</div>
         <div class="pd-s">${gastS}</div>
       </div>
@@ -5702,7 +5709,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 
 /* ── APP ── */
 #app{display:none;flex-direction:column;height:100vh;height:100dvh;max-width:480px;margin:0 auto;position:relative;}
-#app-content{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:84px;}
+#app-content{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(84px + var(--banner-espaco, 0px));}
 
 /* header */
 .app-header{
@@ -7941,6 +7948,18 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
   };
   window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); evtInstalar = e; mostrar(); });
   window.addEventListener('appinstalled', function(){ document.getElementById('instalar-banner').style.display = 'none'; });
+  // Enquanto o convite aparece, a rolagem ganha espaço no fim para ele não cobrir a última linha.
+  (function(){
+    var b = document.getElementById('instalar-banner');
+    if(!b) return;
+    function ajustar(){
+      var on = b.style.display !== 'none' && b.style.display !== '';
+      document.documentElement.style.setProperty('--banner-espaco', on ? (b.offsetHeight + 12) + 'px' : '0px');
+    }
+    new MutationObserver(ajustar).observe(b, {attributes:true, attributeFilter:['style']});
+    window.addEventListener('resize', ajustar);
+    ajustar();
+  })();
 })();
 
 if('serviceWorker' in navigator){
