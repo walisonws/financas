@@ -1577,6 +1577,99 @@ function mensagemMotivacional(saldo, totalGanho){
   return {txt:`🚨 Cuidado! Gastou ${fmt(saldo)} a mais do que recebeu`, tipo:'perigo'};
 }
 
+// ── RENDA DO MÊS (Início) ───────────────────────────────────────────────────
+// Cálculo separado da tela (renderRendaMes só desenha). Só vale para o mês de hoje.
+// Por pessoa:
+// - Já entrou = tudo o que entrou no mês (dinheiro de verdade, nada estimado).
+// - Entrada fora do normal: com 5+ dias com entrada, uma entrada MAIOR que 3× a mediana do total de um dia
+//   (mediana dos dias com entrada) soma no "já entrou", mas fica fora da média — não é multiplicada pelos dias que faltam.
+// - Dia que já passou = dia de trabalho do plano (planoDe(pid).dias) antes de hoje, ou qualquer dia com entrada
+//   normal lançada (folga em que entrou dinheiro conta como dia trabalhado; hoje só conta se já tiver entrada).
+// - Média = entradas normais ÷ dias que já passaram. Estimativa = já entrou + média × dias de trabalho que faltam.
+// - A estimativa só aparece com 5+ dias com entrada normal no mês (quem recebe por salário, 1 ou 2 entradas
+//   grandes, nunca chega lá e vê só a média dos meses passados).
+function _arred10(v){ return Math.round((Number(v)||0)/10)*10; }
+function _rendaPessoaMes(pid){
+  const h = new Date(), ano = h.getFullYear(), mi = h.getMonth(), hoje = h.getDate();
+  const fim = new Date(ano, mi+1, 0).getDate(), mesAt = getML();
+  const dias = planoDe(pid).dias || DIAS_PADRAO;
+  const gan = (_dados.ganhos||[]).filter(g=>g.pid===pid && (g.mes||mesAt)===mesAt && !_pendingDeletes.has(g._key));
+  const jaEntrou = _somaV(gan);
+  // Dia do mês da entrada (0 = sem data deste mês: soma no já entrou, mas fica fora da média)
+  const diaDe = g => { if(!g.ts) return 0; const d = new Date(g.ts); return d.getFullYear()===ano && d.getMonth()===mi ? d.getDate() : 0; };
+  const porDia = {};
+  gan.forEach(g=>{ const d = diaDe(g); if(d) porDia[d] = (porDia[d]||0) + (Number(g.valor)||0); });
+  const tot = Object.values(porDia).filter(v=>v>0).sort((a,b)=>a-b);
+  let limite = Infinity;
+  if(tot.length >= 5){
+    const k = tot.length, mediana = k%2 ? tot[(k-1)/2] : (tot[k/2-1]+tot[k/2])/2;
+    limite = mediana * 3;
+  }
+  const normal = {}; let foraDoNormal = 0, somaNormal = 0;
+  gan.forEach(g=>{
+    const v = Number(g.valor)||0, d = diaDe(g);
+    if(!d || v > limite){ foraDoNormal += v; return; }
+    normal[d] = (normal[d]||0) + v; somaNormal += v;
+  });
+  const teve = new Set(Object.keys(normal).filter(d=>normal[d]>0).map(Number));
+  let passados = 0, faltam = 0;
+  for(let d=1; d<=fim; d++){
+    const trab = dias.includes(new Date(ano, mi, d).getDay());
+    if(teve.has(d) || (d<hoje && trab)) passados++;
+    else if(trab) faltam++;            // hoje (ainda sem entrada) e os próximos dias de trabalho
+  }
+  const media = passados>0 ? somaNormal/passados : 0;
+  const mostrar = teve.size >= 5 && faltam > 0 && media > 0;
+  return { jaEntrou, media, faltam, passados, diasComEntrada:teve.size, foraDoNormal,
+           estimativa: mostrar ? jaEntrou + media*faltam : jaEntrou, mostrar };
+}
+// Meta do mês que a pessoa definiu no plano (0 se o plano é só a sugestão automática)
+function metaMesDe(pid){ const p = planoDe(pid); return !p.auto && p.metaEntrada>0 ? p.metaEntrada : 0; }
+// alvo = pid ou 'todos'. Devolve {jaEntrou, mediaPorDiaTrab, estimativa, falta, mediaMeses, meta, mostrarEstimativa}.
+function rendaDoMes(alvo){
+  const pids = alvo==='todos' ? (membros.length ? membros.map(m=>m.id) : [meuPerfil]) : [alvo];
+  const ps = pids.map(pid=>({ ..._rendaPessoaMes(pid), mediaMeses: Number(rendaEstimadaDe(pid))||0, meta: metaMesDe(pid) }));
+  const soma = f => ps.reduce((a,x)=>a+f(x), 0);
+  const mostrarEstimativa = ps.some(x=>x.mostrar);
+  // Na soma de várias pessoas, quem ainda não tem ritmo no mês entra com o que já entrou
+  // (ou com a média dos meses passados dela, se for maior: ex. salário que ainda não caiu).
+  const estimativa = _arred10(soma(x=> x.mostrar ? x.estimativa : (pids.length>1 ? Math.max(x.jaEntrou, x.mediaMeses) : x.jaEntrou)));
+  const jaEntrou = soma(x=>x.jaEntrou);
+  return {
+    jaEntrou,
+    mediaPorDiaTrab: Math.round(soma(x=> x.mostrar ? x.media : 0)),
+    estimativa: mostrarEstimativa ? estimativa : 0,
+    falta: mostrarEstimativa ? Math.max(0, _arred10(estimativa - jaEntrou)) : 0,
+    mediaMeses: soma(x=>x.mediaMeses),
+    meta: Math.round(soma(x=>x.meta)),
+    comMeta: pids.filter((pid,i)=>ps[i].meta>0),   // quem definiu meta (na visão Todos pode ser só um)
+    mostrarEstimativa
+  };
+}
+// Bloco "Renda do mês" no cartão do saldo (substitui a frase "No ritmo atual…"). Visual simples de propósito.
+function renderRendaMes(alvo){
+  const el = document.getElementById('previsao-mes');
+  if(!el) return;
+  if(!ehMesAtualAtivo() || !alvo){ el.style.display = 'none'; return; }
+  const r = rendaDoMes(alvo);
+  if(!r.mostrarEstimativa && !(r.mediaMeses>0) && !(r.meta>0)){ el.style.display = 'none'; return; }
+  const todos = alvo==='todos';
+  const suf = todos ? (membros.length===2 ? ' do casal' : membros.length>2 ? ' de todos' : '') : '';
+  const nome = !todos && alvo!==meuPerfil ? ((membros.find(m=>m.id===alvo)||{}).nome || '') : '';
+  const f0 = v => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+  const linhas = [`<div>✅ Já entrou: <strong>${f0(r.jaEntrou)}</strong></div>`];
+  if(r.mostrarEstimativa) linhas.push(`<div class="rm-est">📈 Se continuar assim: mais uns ${f0(r.falta)} · uns ${f0(r.estimativa)} no mês`
+    + (r.mediaPorDiaTrab>0 ? ` <small>(estimativa · ${f0(r.mediaPorDiaTrab)} por dia de trabalho)</small>` : ' <small>(estimativa)</small>') + `</div>`);
+  if(r.mediaMeses>0) linhas.push(`<div>📊 Média dos meses passados: <strong>${f0(r.mediaMeses)}</strong></div>`);
+  const nomeDe = pid => pid===meuPerfil ? 'Sua meta' : 'Meta de ' + esc((membros.find(m=>m.id===pid)||{}).nome || '');
+  const rotMeta = !todos ? (nome ? 'Meta de '+esc(nome) : 'Sua meta')
+    : r.comMeta.length===membros.length || membros.length<2 ? 'Meta'+suf
+    : r.comMeta.length===1 ? nomeDe(r.comMeta[0]) : 'Metas definidas';
+  if(r.meta>0) linhas.push(`<div>🎯 ${rotMeta}: <strong>${f0(r.meta)}</strong></div>`);
+  el.innerHTML = `<div class="rm-t">Renda do mês${suf}${nome ? ' · '+esc(nome) : ''}</div>` + linhas.join('');
+  el.style.display = 'block';
+}
+
 function renderMeu(){
   // Esconde skeleton no primeiro render real: com a cópia do aparelho ou com os dados do banco.
   // Antes disso (aparelho sem cópia, banco ainda respondendo) não desenha: mostraria R$ 0,00 ou um saldo pela metade.
@@ -1651,24 +1744,8 @@ function renderMeu(){
     } else { compEl.style.display = 'none'; }
   }
 
-  // PREVISÃO DO MÊS — no ritmo atual, quanto entra até o fim do mês
-  const prevEl = document.getElementById('previsao-mes');
-  if(prevEl){
-    const hj = new Date();
-    const ehMesAtual = mesAtivoYear===hj.getFullYear() && mesAtivoIdx===hj.getMonth();
-    const diaH = hj.getDate();
-    const diasNoMes = new Date(mesAtivoYear, mesAtivoIdx+1, 0).getDate();
-    // Só a partir do 3º dia (antes disso a média engana) e antes do último dia
-    if(ehMesAtual && totalGanho > 0 && diaH >= 3 && diaH < diasNoMes){
-      const mediaDia = totalGanho / diaH;
-      const previsto = Math.max(0, Math.round(mediaDia * diasNoMes));
-      // Só fala de ENTRADAS (o que vai entrar), sempre como valor positivo.
-      prevEl.innerHTML = `📈 No ritmo atual, devem entrar <strong>uns ${fmt(previsto)}</strong> no mês · média de ${fmt(mediaDia)} por dia`;
-      prevEl.style.display = previsto > 0 ? 'block' : 'none';
-    } else {
-      prevEl.style.display = 'none';
-    }
-  }
+  // RENDA DO MÊS — já entrou, estimativa por dia de trabalho, média dos meses passados e meta (rendaDoMes)
+  renderRendaMes(isTodos ? 'todos' : membro.id);
 
   // LINHA EM CAIXA: o caixa é o dinheiro do começo do mês (saldo = caixa + entradas − saídas).
   // Em R$ 0,00 parecia bug, então só aparece quando tem valor (ex.: sobra do mês passado).
@@ -2892,27 +2969,42 @@ const NIVEIS = [
   {xp:1100, n:'Lenda',           a:'👑'},
 ];
 // Renda de cada pessoa para o jogo: a pessoa diz quanto ganha por mês (rendaJogo/{pid} = {renda, puxar});
-// sem isso, o app estima pela média dos últimos 3 meses (ou pela meta do plano do dia).
+// sem isso, o app estima pela média dos últimos 3 meses; sem média, o desafio é a meta do plano (sem acréscimo).
 var _rendaJogo = {};
 const PUXAR = [{v:10, n:'Leve'}, {v:15, n:'Médio'}, {v:25, n:'Puxado'}];
+// Média do que entrou nos últimos 3 meses (arredondada para R$ 10). Sem histórico devolve 0 (nunca usa a meta).
+// O primeiro mês de uso fica de fora quando a pessoa começou depois do dia 5 e existe outro mês com dados.
 function rendaEstimadaDe(pid){
   const agora = mesParaIndice(getML()), tot = {};
   (_dados.ganhos||[]).forEach(g=>{
     if(g.pid!==pid || _pendingDeletes.has(g._key) || !g.mes) return;
     const i = mesParaIndice(g.mes); if(i<agora && i>=agora-3) tot[i] = (tot[i]||0) + (Number(g.valor)||0);
   });
+  // Primeiro mês de uso: o mês mais antigo com lançamento (entrada ou gasto); o dia vem do lançamento mais cedo dele.
+  const meus = (_dados.ganhos||[]).concat(_dados.gastos||[]).filter(x=>x.pid===pid && !_pendingDeletes.has(x._key));
+  let primeiro = Infinity; meus.forEach(x=>{ const i = mesParaIndice(x.mes); if(i>=0 && i<primeiro) primeiro = i; });
+  if(tot[primeiro] > 0 && Object.keys(tot).some(k=>Number(k)!==primeiro && tot[k]>0)){
+    let dia = 0;
+    meus.forEach(x=>{
+      if(mesParaIndice(x.mes)!==primeiro || !x.ts) return;
+      const d = new Date(x.ts);
+      if(d.getFullYear()*12+d.getMonth()===primeiro && (!dia || d.getDate()<dia)) dia = d.getDate();
+    });
+    if(dia > 5) delete tot[primeiro];
+  }
   const v = Object.values(tot).filter(x=>x>0);
-  if(v.length) return Math.round(v.reduce((a,b)=>a+b,0)/v.length);
-  const p = planoDe(pid);
-  return !p.auto && p.metaEntrada>0 ? Math.round(p.metaEntrada) : 0;
+  return v.length ? _arred10(v.reduce((a,b)=>a+b,0)/v.length) : 0;
 }
+// Desafio do mês: renda digitada ou média (+ o "puxar"); sem as duas, a meta do plano, sem acréscimo.
+// base = 'propria' | 'media' | 'meta' | '' (sem base).
 function desafioDe(pid){
   const r = (_rendaJogo||{})[pid] || {};
   const propria = Number(r.renda)>0;
-  const renda = propria ? Number(r.renda) : rendaEstimadaDe(pid);
   const puxar = PUXAR.some(x=>x.v===Number(r.puxar)) ? Number(r.puxar) : 15;
-  const valor = renda>0 ? Math.ceil(renda*(1+puxar/100)/100)*100 : 0;
-  return { renda, puxar, valor, propria };
+  const renda = propria ? Number(r.renda) : (Number(rendaEstimadaDe(pid))||0);
+  if(renda>0) return { renda, puxar, valor: Math.ceil(renda*(1+puxar/100)/100)*100, propria, base: propria ? 'propria' : 'media' };
+  const meta = Math.round(metaMesDe(pid));
+  return { renda: meta, puxar, valor: meta, propria:false, base: meta>0 ? 'meta' : '' };
 }
 function metaDiaDe(pid){
   const p = planoDe(pid);
@@ -2941,9 +3033,13 @@ let _djPuxar = 15;
 window.abrirDesafio = function(){
   const d = desafioDe(meuPerfil);
   _djPuxar = d.puxar;
-  document.getElementById('dj-renda').value = d.renda>0 ? d.renda : '';
-  document.getElementById('dj-est').textContent = rendaEstimadaDe(meuPerfil)>0
-    ? `Pelo que vocês lançaram, a média dos últimos meses é ${fmt(rendaEstimadaDe(meuPerfil))}.` : 'Ainda não tem meses fechados para o app estimar.';
+  // Só preenche com a renda digitada ou com a média de verdade (a meta do plano não é a renda da pessoa)
+  document.getElementById('dj-renda').value = d.renda>0 && d.base!=='meta' ? d.renda : '';
+  const media = Number(rendaEstimadaDe(meuPerfil))||0;
+  document.getElementById('dj-est').textContent = media>0
+    ? `Pelo que vocês lançaram, a média dos últimos meses é ${fmt(media)}.`
+    : 'Ainda não tem meses passados para o app calcular a média. Digite quanto você ganha por mês, mais ou menos.'
+      + (d.base==='meta' ? ` Até lá, seu desafio é a sua meta do plano: ${fmt(d.valor)}.` : '');
   _syncDesafio();
   document.getElementById('modal-desafio').classList.add('show');
 };
@@ -3436,9 +3532,17 @@ function planoModoUI(){
   document.getElementById('plano-meta').placeholder = dia ? 'Ex: 200' : 'Ex: 5.000';
   planoEquiv();
 }
+// Valor exato por trás do que aparece arredondado no campo (ex.: R$ 5.000 por mês = 185,185… por dia, mostrado "185").
+// Enquanto o campo não for mexido, as contas usam o exato; assim mês → dia → mês volta R$ 5.000 (e não R$ 4.995).
+let _planoEx = {};
+function _planoExato(id, v){ const el = document.getElementById(id); el.value = _numBR(v); _planoEx[id] = {txt:el.value, v}; }
+function _planoLer(id){
+  const el = document.getElementById(id), ex = _planoEx[id];
+  return ex && ex.txt === el.value ? ex.v : parseBR(el.value);
+}
 window.planoEquiv = function(){
-  const m = parseBR(document.getElementById('plano-meta').value);
-  const g = parseBR(document.getElementById('plano-gasto').value);
+  const m = _planoLer('plano-meta');
+  const g = _planoLer('plano-gasto');
   const dt = diasTrabMes(_planoDias) || 1, dm = diasDoMes();
   const dia = _planoModo==='dia';
   document.getElementById('plano-meta-eq').textContent = !(m>0) ? '' :
@@ -3448,11 +3552,11 @@ window.planoEquiv = function(){
 };
 window.planoModo = function(m){
   if(m===_planoModo) return;
-  const iM = document.getElementById('plano-meta'), iG = document.getElementById('plano-gasto');
-  const vm = parseBR(iM.value), vg = parseBR(iG.value);
+  const vm = _planoLer('plano-meta'), vg = _planoLer('plano-gasto');
   const dt = diasTrabMes(_planoDias) || 1, dm = diasDoMes();
-  if(m==='dia'){ iM.value = _numBR(vm/dt); iG.value = _numBR(vg/dm); }
-  else { iM.value = _numBR(vm*dt); iG.value = _numBR(vg*dm); }
+  const c2 = v => Math.round(v*100)/100;   // valor do mês: centavos (tira o resto da conta 185,185… × 27)
+  if(m==='dia'){ _planoExato('plano-meta', vm/dt); _planoExato('plano-gasto', vg/dm); }
+  else { _planoExato('plano-meta', c2(vm*dt)); _planoExato('plano-gasto', c2(vg*dm)); }
   _planoModo = m; planoModoUI();
 };
 window.abrirPlano = function(){
@@ -3461,8 +3565,9 @@ window.abrirPlano = function(){
   _planoModo = p.modo==='dia' ? 'dia' : 'mes';
   document.getElementById('plano-contas').innerHTML = p.contas>0
     ? `Suas contas fixas deste mês: <b>${fmt(p.contas)}</b>` : 'Você ainda não tem contas fixas neste mês.';
-  document.getElementById('plano-meta').value  = _numBR(_planoModo==='dia' ? p.metaDia : p.metaEntrada);
-  document.getElementById('plano-gasto').value = _numBR(_planoModo==='dia' ? p.gastoDiaFixo : p.gastoDia);
+  _planoEx = {};
+  _planoExato('plano-meta',  _planoModo==='dia' ? p.metaDia : p.metaEntrada);
+  _planoExato('plano-gasto', _planoModo==='dia' ? p.gastoDiaFixo : p.gastoDia);
   renderPlanoChips(); planoModoUI();
   document.getElementById('modal-plano').classList.add('show');
 };
@@ -3470,14 +3575,16 @@ window.fecharPlano = function(){ _fecharOverlay('modal-plano'); };
 window.planoUsarSugestao = function(){
   const s = sugestaoPlano(meuPerfil, _planoPct);
   const dia = _planoModo==='dia', dt = diasTrabMes(_planoDias) || 1;
-  document.getElementById('plano-meta').value  = _numBR(dia ? s.metaEntrada/dt : s.metaEntrada);
-  document.getElementById('plano-gasto').value = _numBR(dia ? s.gastoDia/diasDoMes() : s.gastoDia);
+  _planoExato('plano-meta',  dia ? s.metaEntrada/dt : s.metaEntrada);
+  _planoExato('plano-gasto', dia ? s.gastoDia/diasDoMes() : s.gastoDia);
   planoEquiv();
   showToast(s.metaEntrada>0 ? 'Sugestão aplicada' : 'Ainda não tem dados pra sugerir', s.metaEntrada>0?undefined:'error');
 };
 window.salvarPlano = async function(){
-  const vMeta  = parseBR(document.getElementById('plano-meta').value);
-  const vGasto = parseBR(document.getElementById('plano-gasto').value);
+  // Valor exato (sem o arredondamento da tela): por dia com 4 casas, por mês em centavos
+  const cs = _planoModo==='dia' ? 1e4 : 100, ex = id => Math.round((_planoLer(id)||0)*cs)/cs;
+  const vMeta  = ex('plano-meta');
+  const vGasto = ex('plano-gasto');
   if(!(vMeta > 0)){ showToast(_planoModo==='dia' ? 'Diga quanto quer faturar por dia' : 'Diga quanto quer faturar no mês','error'); return; }
   const dados = _planoModo==='dia'
     ? { modo:'dia', metaDia:vMeta, gastoDiaFixo:vGasto, guardarPct:_planoPct, dias:_planoDias }
@@ -3921,6 +4028,7 @@ function _gravarSemEsperar(p){
   return p;
 }
 let _salvandoTx = false;
+let _dupEntradaOk = false;              // a pessoa confirmou lançar de novo uma entrada igual
 window.confirmarModal = async function(){
   if(_salvandoTx) return;               // segundo toque enquanto a janela fecha
   const val  = r2(parseFloat(document.getElementById('modal-valor').value));
@@ -3931,6 +4039,21 @@ window.confirmarModal = async function(){
   if(!_modalEditKey && !_modoDia && _modalDataTs && inicioDoDia(_modalDataTs) > inicioDoDia(Date.now())){
     erroCampo(document.getElementById('modal-data-input'), 'A data não pode ser depois de hoje'); return;
   }
+  // Entrada igual (mesmo valor e descrição) no mesmo dia: pergunta antes de lançar de novo
+  if(!_modalEditKey && _modalTipo==='in' && !_dupEntradaOk){
+    const tsN = _modoDia ? Date.now() : (_modalDataTs || Date.now()), diaN = new Date(tsN).toDateString();
+    const descN = normalizarTxt(desc||(_modoDia?'Faturamento do dia':'Ganho do dia')).trim();
+    const igual = (_dados.ganhos||[]).some(g=>g.pid===meuPerfil && g.ts && !_pendingDeletes.has(g._key)
+      && new Date(g.ts).toDateString()===diaN && Math.abs((Number(g.valor)||0)-val)<0.005
+      && normalizarTxt(g.desc||'').trim()===descN);
+    if(igual){
+      confirmarAcao({ titulo:'Entrada repetida?', textoBotao:'Lançar de novo',
+        msg: _ehHoje(tsN) ? 'Você já lançou essa entrada hoje. Lançar de novo?' : 'Você já lançou essa entrada nesse dia. Lançar de novo?',
+        onConfirm: ()=>{ _dupEntradaOk = true; confirmarModal(); } });
+      return;
+    }
+  }
+  _dupEntradaOk = false;
   _salvandoTx = true; setTimeout(()=>{ _salvandoTx = false; }, 600);
 
   if(_modalEditKey){
@@ -6549,6 +6672,8 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .alerta-venc.alerta-atrasada strong{color:var(--red)}
 .previsao-mes{margin-top:8px;font-size:12px;color:var(--text2);line-height:1.5}
 .previsao-mes strong{color:var(--gold);font-weight:700}
+.previsao-mes .rm-t{font-weight:700;margin-bottom:2px}
+.previsao-mes .rm-est{opacity:.7}
 .desc-rapidas{display:flex;gap:6px;overflow-x:auto;margin:-2px 0 10px;padding-bottom:2px;scrollbar-width:none}
 .desc-rapidas::-webkit-scrollbar{display:none}
 .desc-rapida{flex-shrink:0;padding:6px 12px;border-radius:999px;border:1px solid var(--border2);background:var(--surface2);color:var(--text);font-size:12.5px;font-weight:500;cursor:pointer;white-space:nowrap}
