@@ -153,6 +153,9 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
 - **backup-antes-do-jogo-2026-12-15** (tag no Git, commit f584c2f): app como estava antes das ideias de jogo/gamificação.
   Cópia zipada em `Documents\Provifin-backups\provifin-antes-do-jogo-2026-12-15.zip`. Para voltar: trazer os arquivos
   dessa tag para a `main` num commit novo (`git checkout backup-antes-do-jogo-2026-12-15 -- .`) e fazer push.
+- **backup-fim-do-dia-2026-12-16** (tag no Git, commit ce86336): app no fim do dia 16/12, com jogo, celular/iPhone e
+  segurança prontos. Cópia zipada em `Documents\Provifin-backups\provifin-fim-do-dia-2026-12-16.zip`. Volta do mesmo jeito
+  (`git checkout backup-fim-do-dia-2026-12-16 -- .`). Os dois backups ficam guardados; não apagar nenhum.
 
 ## Decisões do casal (não refazer)
 - **Não** querem forma de pagamento (Pix/dinheiro/cartão).
