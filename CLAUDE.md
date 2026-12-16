@@ -96,7 +96,11 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   filhos sozinho). "Guardado" (`renderReservas`) = Reserva, Espécie e quadrinho "Cofrinho + Criar" (o cartão grande do
   cofrinho só aparece se existir). "Onde mais gasta" saiu da home (está no Resumo); "Definir meta" foi para Resumo › Limites.
   Cartão "Hoje" só na visão Todos com 2+ pessoas. Comece por aqui mostra só o próximo passo.
-  Próxima etapa combinada: arrumar o **Resumo** (números repetidos 3x) e um estilo só de título/cartão.
+- **Resumo arrumado (16/12/2026, etapa 3)**: Ganhou/Gastou/Sobrou → cartão "De onde veio e para onde foi" (saldo inicial,
+  entradas, gastos do dia a dia, contas pagas/a pagar, saldo do mês) → "Cada um" (só em Todos com 2+ pessoas) → categorias →
+  limites/meta → Fechar mês → Mês a mês (segue o seletor do topo, `cardsHistorico` passa `pids`). O seletor Eu/Todos do
+  Resumo foi escondido (o do topo já escolhe); os quadros antigos `.metrics-row` ficam escondidos só porque o JS ainda
+  escreve neles. Títulos pequenos (`card-title`, `section-titulo`, `sec-mini`, `ins-t`, `res-h`) têm um estilo só.
 
 ## Decisões do casal (não refazer)
 - **Não** querem forma de pagamento (Pix/dinheiro/cartão).

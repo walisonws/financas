@@ -3508,7 +3508,7 @@ function renderResumo(){
   // Mostrar seletor de membro apenas em modo grupo
   const membroSelector = document.getElementById('resumo-membros-selector');
   if(membroSelector){
-    membroSelector.style.display = modoApp==='solo' ? 'none' : 'flex';
+    membroSelector.style.display = 'none'; // o seletor do topo (Todos / nomes) já escolhe
   }
 
   renderHistorico(); // gráfico e cartões mês a mês (no fim do Resumo)
@@ -3568,7 +3568,7 @@ function renderResumoSolo(){
   const labels = {
     hoje:   { titulo:'Balanço de hoje',   sub:'Movimento do dia',          rendaLabel:'Entradas de hoje',   saldoLabel:'Saldo do dia' },
     semana: { titulo:'Balanço da semana', sub:'Últimos 7 dias',            rendaLabel:'Entradas na semana', saldoLabel:'Saldo da semana' },
-    mes:    { titulo:'Balanço do mês',    sub:'Gastos diários separados dos fixos', rendaLabel:'Renda total', saldoLabel:'Saldo real do mês' },
+    mes:    { titulo:'Resumo do mês',     sub:getMesAtivo(), rendaLabel:'Renda total', saldoLabel:'Saldo do mês' },
     dia:    { titulo:'Balanço do dia',    sub:diaSelLabel,                  rendaLabel:'Entradas do dia',    saldoLabel:'Saldo do dia' }
   };
   document.getElementById('rs-titulo').textContent      = labels[p].titulo;
@@ -3604,6 +3604,7 @@ function renderResumoSolo(){
     const ant = totaisDoMes(cmp.label, pid=>pid===meuPerfil, cmp.ateDia);
     const atu = cmp.ateDia ? totaisDoMes(getMesAtivo(), pid=>pid===meuPerfil, cmp.ateDia) : {ganho:tG, gasto:tDiario};
     document.getElementById('rs-ganho').innerHTML       = fmt(tG) + seloVariacao(atu.ganho, ant.ganho, false);
+    document.getElementById('rs-entradas').innerHTML    = fmt(tG) + seloVariacao(atu.ganho, ant.ganho, false);
     document.getElementById('rs-gasto-diario').innerHTML = fmt(tDiario) + seloVariacao(atu.gasto, ant.gasto, true);
     document.getElementById('rs-subtitulo').textContent  = labels[p].sub + legendaComparacao(ant.nGanhos > 0);
   } else {
@@ -3626,7 +3627,7 @@ function renderResumoSolo(){
 
   // Saldo grande só visível em modo mês
   if(p === 'mes'){
-    document.getElementById('rs-saldo-mes-wrap').style.display = 'block';
+    document.getElementById('rs-saldo-mes-wrap').style.display = '';
   }
 
   // Pizza chart
@@ -3673,18 +3674,23 @@ function renderResumoGrupo(){
       </div>
       ${incluiFixos ? `<div class="rm-row"><span>Saldo inicial do mês</span><span style="color:var(--green)">${fmt(caixaM)}</span></div>` : ''}
       <div class="rm-row"><span>Entradas</span><span style="color:var(--in)">${fmt(tG)} <small style="color:var(--text3)">(${ganhos.length})</small>${cm.selG}</span></div>
-      <div class="rm-row"><span>Gastos diários</span><span style="color:var(--red)">${fmt(tDiario)} <small style="color:var(--text3)">(${gastos.length})</small>${cm.selD}</span></div>
-      ${incluiFixos ? `<div class="rm-row"><span>Fixos pagos</span><span style="color:var(--orange)">${fmt(tFixo)}</span></div>` : ''}
+      <div class="rm-row"><span>Gastos do dia a dia</span><span style="color:var(--red)">${fmt(tDiario)} <small style="color:var(--text3)">(${gastos.length})</small>${cm.selD}</span></div>
+      ${incluiFixos ? `<div class="rm-row"><span>Contas pagas</span><span style="color:var(--orange)">${fmt(tFixo)}</span></div>` : ''}
     </div>`;
   }).join('');
 
   // Título conforme "Eu" ou "Todos" (sempre do mês selecionado na setinha)
   const tituloGrupo = document.getElementById('rg-titulo');
   const subGrupo    = document.getElementById('rg-subtitulo');
-  if(tituloGrupo) tituloGrupo.textContent = soEu ? 'Seu balanço' : 'Balanço do grupo';
+  if(tituloGrupo) tituloGrupo.textContent = 'Resumo do mês';
+  // Cartões por pessoa só quando olhando todos (no seu nome eles repetiam os mesmos números)
+  const cadaUm = !soEu && membrosAlvo.length > 1;
+  lista.style.display = cadaUm ? '' : 'none';
+  document.getElementById('rg-cada-titulo').style.display = cadaUm ? '' : 'none';
   const alvoIds = membrosAlvo.map(m=>m.id);
   const cg = incluiFixos ? comparar(pid=>alvoIds.includes(pid), totalGrupoGanho, totalGrupoDiario) : {ant:{nGanhos:0}, selG:'', selD:''};
-  if(subGrupo) subGrupo.textContent       = (soEu ? 'Só os seus números · ' : 'Todos do grupo · ') + getMesAtivo() + legendaComparacao(cg.ant.nGanhos > 0);
+  const nomeAlvo = soEu ? ((membrosAlvo[0]||{}).nome || 'Você') : 'Todos';
+  if(subGrupo) subGrupo.textContent       = nomeAlvo + ' · ' + getMesAtivo() + legendaComparacao(cg.ant.nGanhos > 0);
 
   const saldoGrupo = totalGrupoCaixa + totalGrupoGanho - totalGrupoDiario - totalGrupoFixo;
   document.getElementById('rg-ganho').innerHTML       = fmt(totalGrupoGanho) + cg.selG;
@@ -3694,6 +3700,15 @@ function renderResumoGrupo(){
   document.getElementById('rg-saldo').textContent      = fmtSigned(saldoGrupo);
   document.getElementById('rg-saldo').style.color      = saldoGrupo>=0?'var(--green)':'var(--red)';
   renderBarraBalanco('rg-barra-grupo', totalGrupoGanho, totalGrupoDiario+totalGrupoFixo);
+  const fixosPendG = incluiFixos ? _somaV(filtrarMes(_dados.fixos).filter(f=>alvoIds.includes(f.pid) && !f.pago && !fixoPausado(f))) : 0;
+  const linha = (rot, val, cor) => `<div class="balanco-row"><span style="color:var(--text2)">${rot}</span><span style="color:${cor};font-weight:600">${val}</span></div>`;
+  document.getElementById('rg-detalhe').innerHTML = `<div class="card-title">De onde veio e para onde foi</div>
+    ${linha('Saldo inicial do mês', fmt(totalGrupoCaixa), 'var(--green)')}
+    ${linha('Entradas', fmt(totalGrupoGanho) + cg.selG, 'var(--in)')}
+    ${linha('Gastos do dia a dia', fmt(totalGrupoDiario) + cg.selD, 'var(--red)')}
+    ${incluiFixos ? linha('Contas pagas', fmt(totalGrupoFixo), 'var(--orange)') : ''}
+    ${incluiFixos && fixosPendG > 0 ? linha('Contas ainda a pagar', fmt(fixosPendG), 'var(--text3)') : ''}
+    <div class="balanco-row-total"><span>Saldo do mês</span><span style="color:${saldoGrupo>=0?'var(--green)':'var(--red)'}">${fmtSigned(saldoGrupo)}</span></div>`;
 
   // Esconde linha de fixos no Hoje/Semana
   const rowsFixo = document.querySelectorAll('#resumo-grupo .row-fixos');
@@ -4118,7 +4133,9 @@ function cardsHistorico(){
     if(i >= 0 && i <= hoje && !_pendingDeletes.has(x._key)) meses.add(m);
   }));
   const arquivados = (_dados.historico||[]).filter(h=>!_pendingDeletes.has(h._key));
-  const cards = [...meses].map(m=>({ ...resumoDoMes(m), _slug:mesSlugDe(m), aoVivo:true, atual: mesParaIndice(m)===hoje }));
+  // Segue o seletor do topo: no nome de uma pessoa, só os números dela
+  const pids = (membroAtivo && membroAtivo!=='todos') ? [membroAtivo] : undefined;
+  const cards = [...meses].map(m=>({ ...resumoDoMes(m, pids), _slug:mesSlugDe(m), aoVivo:true, atual: mesParaIndice(m)===hoje }));
   arquivados.forEach(h=>{ if(!meses.has(h.mes)) cards.push({ ...h, _slug:mesSlugDe(h.mes), aoVivo:false, atual:false }); });
   cards.sort((a,b)=>mesParaIndice(b.mes)-mesParaIndice(a.mes));
   return cards;
@@ -5006,7 +5023,8 @@ html[data-theme="light"]{
 .cofre-acoes{display:flex;gap:8px;margin-top:12px}
 .cofre-btn{flex:1;padding:10px;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;border:1px solid var(--border2);background:var(--surface2);color:var(--text)}
 .cofre-btn.guardar{border-color:var(--gold-border);color:var(--gold);background:var(--gold-bg)}
-.res-h{display:flex;align-items:baseline;justify-content:space-between;font-size:13px;font-weight:800;color:var(--text);margin-bottom:10px}
+.res-h{display:flex;align-items:baseline;justify-content:space-between;font-size:12px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
+.res-h small{text-transform:none;letter-spacing:0;font-weight:600;color:var(--text3)}
 .res-h small{font-size:11px;font-weight:500;color:var(--text3)}
 .res-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .res-grid.tres{grid-template-columns:1fr 1fr 1fr}
@@ -5194,7 +5212,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 
 /* cards */
 .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:12px;}
-.card-title{font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:0.7px;margin-bottom:14px;}
+.card-title{font-size:12px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px;}
 .card-gold{border-color:var(--gold-border);background:linear-gradient(135deg,var(--surface) 0%,rgba(124,58,237,0.04) 100%);}
 
 /* métricas */
@@ -5934,9 +5952,9 @@ body{-webkit-font-smoothing:antialiased}
 .hero-barra i.estourou{background:#fca5a5}
 .hero-barra-t{font-size:12px;color:rgba(255,255,255,.85);margin-top:6px}
 /* títulos pequenos de seção */
-.sec-mini{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;letter-spacing:.8px;color:var(--text3);text-transform:uppercase;margin:18px 4px 8px}
+.sec-mini{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;letter-spacing:.5px;color:var(--text2);text-transform:uppercase;margin:18px 4px 8px}
 .sec-mini span+span{text-transform:none;letter-spacing:0;font-weight:600}
-.section-titulo{font-size:11px;font-weight:700;letter-spacing:.8px;color:var(--text3);text-transform:uppercase;padding:18px 4px 8px}
+.section-titulo{font-size:12px;font-weight:700;letter-spacing:.5px;color:var(--text2);text-transform:uppercase;padding:18px 4px 8px}
 .section-titulo .expandir-btn{text-transform:none;letter-spacing:0}
 /* Hoje */
 .hoje-duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -5957,7 +5975,7 @@ body{-webkit-font-smoothing:antialiased}
 #insights-mes{margin-top:10px}
 .ins-card{display:flex;flex-direction:column;gap:12px}
 .ins-bloco + .ins-bloco{border-top:1px solid var(--border);padding-top:12px}
-.ins-t{font-size:12px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.3px;margin-bottom:4px}
+.ins-t{font-size:12px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
 .ins-lucro{font-size:24px;font-weight:800;color:var(--green)}
 .ins-lucro.neg{color:var(--red)}
 .ins-s{font-size:12px;color:var(--text2);line-height:1.4}
@@ -6417,7 +6435,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 
         <div id="rs-barra-solo"></div>
 
-        <div class="metrics-row">
+        <div class="metrics-row" style="display:none">
           <div class="metric au metric-full">
             <div class="metric-label" id="rs-renda-label">Renda total</div>
             <div class="metric-value" id="rs-ganho">R$ 0</div>
@@ -6426,13 +6444,17 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 
         <!-- Detalhamento (só MÊS) -->
         <div class="card" id="rs-detalhamento-mes">
-          <div class="card-title">Detalhamento do mês</div>
+          <div class="card-title">De onde veio e para onde foi</div>
           <div class="balanco-row">
             <span style="color:var(--text2)">Saldo inicial do mês</span>
             <span style="color:var(--green);font-weight:600" id="rs-caixa">R$ 0</span>
           </div>
           <div class="balanco-row">
-            <span style="color:var(--text2)">Gastos diários</span>
+            <span style="color:var(--text2)">Entradas</span>
+            <span style="color:var(--in);font-weight:600" id="rs-entradas">R$ 0</span>
+          </div>
+          <div class="balanco-row">
+            <span style="color:var(--text2)">Gastos do dia a dia</span>
             <span class="val-out" id="rs-gasto-diario">R$ 0</span>
           </div>
           <div class="balanco-row">
@@ -6447,6 +6469,10 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
             <span>Total gasto</span>
             <span class="val-out" id="rs-total-gasto">R$ 0</span>
           </div>
+          <div class="balanco-row-total" id="rs-saldo-mes-wrap">
+            <span id="rs-saldo-label">Saldo real do mês</span>
+            <span id="rs-saldo">R$ 0</span>
+          </div>
         </div>
 
         <!-- Stats (só HOJE / SEMANA) -->
@@ -6458,10 +6484,6 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
           <div class="balanco-row-total"><span>Saldo do período</span><span id="rs-saldo-periodo" style="color:var(--green)">R$ 0</span></div>
         </div>
 
-        <div class="metric g metric-full" style="margin-bottom:14px" id="rs-saldo-mes-wrap">
-          <div class="metric-label" id="rs-saldo-label">Saldo real do mês</div>
-          <div class="metric-value" id="rs-saldo">R$ 0</div>
-        </div>
 
         <div id="resumo-pizza-chart-solo"></div>
         <div id="rs-limites"></div>
@@ -6480,7 +6502,9 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 
         <div id="rg-barra-grupo"></div>
 
-        <div class="metrics-row">
+        <div class="card" id="rg-detalhe"></div>
+
+        <div class="metrics-row" style="display:none">
           <div class="metric au">
             <div class="metric-label">Renda</div>
             <div class="metric-value" id="rg-ganho">R$ 0</div>
@@ -6503,6 +6527,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
           </div>
         </div>
 
+        <div class="sec-mini" id="rg-cada-titulo"><span>Cada um</span></div>
         <div id="resumo-membros-lista"></div>
 
         <div id="resumo-pizza-chart-grupo"></div>
