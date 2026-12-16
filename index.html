@@ -36,7 +36,7 @@
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
-import { getDatabase, ref, set, onValue, push, remove, get, update, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+import { getDatabase, ref, set, onValue, push, remove, get, update, runTransaction, serverTimestamp, goOffline } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, signInAnonymously, sendEmailVerification, linkWithCredential, EmailAuthProvider } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 
 const firebaseConfig = {
@@ -569,6 +569,14 @@ function aplicarConta(c){
 
 async function init(){
   try{ await auth.authStateReady(); }catch(e){}
+  // A última saída não terminou (o login ficou guardado no aparelho): termina agora, antes de abrir qualquer conta.
+  if(localStorage.getItem('grana_sair_pendente')){
+    if(auth.currentUser){ try{ await signOut(auth); localStorage.removeItem('grana_sair_pendente'); }catch(e){ console.warn('sair', e); } }
+    else localStorage.removeItem('grana_sair_pendente');
+    if(!auth.currentUser){ abrirLogin('entrar'); return; }
+    localStorage.removeItem('grana_sair_pendente');
+    showToast('Não deu pra sair da conta. Tente de novo.','error');
+  }
   const user  = auth.currentUser;
   const local = lerLocal();
   if(user){
@@ -882,6 +890,7 @@ function salvarLocal(){
   localStorage.setItem('grana_nome',   meuNome);
   localStorage.setItem('grana_modo',   modoApp);
   if(auth.currentUser) localStorage.setItem('grana_uid', auth.currentUser.uid);
+  localStorage.removeItem('grana_sair_pendente');   // entrou de novo: o login antigo já foi trocado
 }
 
 // ── INICIAR APP ────────────────────────────────────────────────────────────
@@ -947,6 +956,7 @@ function limparCacheDados(){
 // Sair da conta: apaga do aparelho tudo que é da conta (login salvo, cópia dos dados, metas, avisos vistos).
 // Fica só o que é do aparelho: tema, Simples/Jogo e o convite de instalar.
 const _FICA_NO_APARELHO = ['grana_jogo','grana_instalar_fechado'];
+let _saindo = false;   // "Sair da conta" em andamento (os avisos de "sem permissão" do banco são esperados)
 function limparDadosConta(){
   // Para de gravar a cópia antes de apagar (senão o "gravar ao fechar a página" escreveria de novo).
   clearTimeout(_cacheTimer); _cacheTimer = null; _dadosFrescos = false; grupoCode = null;
@@ -1016,6 +1026,7 @@ function escutarDados(){
   }, err=>{
     // Sem permissão: a conta foi apagada ou o acesso foi tirado no painel.
     console.warn('info', err);
+    if(_saindo) return;   // saindo da conta: o banco cortou o acesso de propósito
     if(String(err?.code||err?.message||'').toLowerCase().includes('permission')){
       const uidSaiu = auth.currentUser?.uid;
       limparDadosConta();
@@ -5418,14 +5429,27 @@ window.trocarConvite = async function(){
 
 window.desconectar = function(){
   const msg = auth.currentUser?.isAnonymous
-    ? 'Sair da conta? Para entrar de novo você vai precisar do código: ' + (grupoCode||'')
+    ? 'Sair da conta? Para entrar de novo você vai precisar do código: ' + codigoParaEntrar()
     : 'Sair da conta? Para entrar de novo, use seu e-mail e senha.';
   if(!confirm(msg)) return;
   sairDoLogin();
 }
+// Sai primeiro do login; só depois apaga do aparelho. Se não deu pra sair, nada é apagado e o app continua na conta.
 window.sairDoLogin = async function(){
+  if(_saindo) return;
+  _saindo = true;
+  let erro = null;
+  try{ await signOut(auth); }catch(e){ erro = e; console.warn('sair', e); }
+  if(auth.currentUser){
+    _saindo = false;
+    showToast('Não deu pra sair da conta. Confira a internet e tente de novo.','error');
+    return;
+  }
+  try{ goOffline(db); }catch(e){}   // para de receber dados do banco desta conta
   limparDadosConta();
-  try{ await signOut(auth); }catch(e){}
+  // Saiu nesta tela, mas o aparelho pode ter guardado o login: ao abrir de novo o app termina de sair.
+  if(erro) try{ localStorage.setItem('grana_sair_pendente', '1'); }catch(e){}
+  const app = document.getElementById('app'); if(app) app.style.display = 'none';
   location.reload();
 }
 
