@@ -914,12 +914,15 @@ function guardarCache(){
 // não ficar um passo atrás (ex.: marcou uma conta e fechou o app antes de 1 segundo).
 function _gravarCacheAgora(){
   clearTimeout(_cacheTimer); _cacheTimer = null;
-  if(!grupoCode || !_dadosFrescos) return;
+  // Só grava quando entradas, gastos, contas e saldo inicial chegaram do banco: uma cópia com um pedaço
+  // faltando mostraria um saldo errado na próxima vez que o app abrir.
+  if(!grupoCode || !_dadosFrescos || !_dadosCompletos()) return;
     try{
       localStorage.setItem(_cacheChave(), JSON.stringify({
         v:2, uid: auth.currentUser?.uid || '', ts:Date.now(), membros, info:_info, cofrinho:_cofrinho, cofreMovs:_cofreMovs,
         reservas:_reservas, plano:_plano, fixosRevisado:_fixosRevisado, limitesCat:_limitesCat,
         customCats:_customCats, catMeta:_catMeta,
+        rendaJogo:_rendaJogo, lemb:_lemb, jornada:_jornada,
         dados:{ ganhos:_dados.ganhos, gastos:_dados.gastos, fixos:_dados.fixos, caixa:_dados.caixa }
       }));
     }catch(e){ /* sem espaço: tudo bem, só abre um pouco mais devagar */ }
@@ -937,6 +940,8 @@ function lerCacheDados(){
   membros = c.membros||[]; _info = c.info||_info; _cofrinho = c.cofrinho??null; _cofreMovs = c.cofreMovs||[];
   _reservas = c.reservas||{}; _plano = c.plano||{}; _fixosRevisado = c.fixosRevisado||{};
   _limitesCat = c.limitesCat||{}; _customCats = c.customCats||[]; _catMeta = c.catMeta||{};
+  // Desafio do jogo, lembretes e medalhas (cópias antigas não têm: fica vazio até o banco responder)
+  _rendaJogo = c.rendaJogo||{}; _lemb = c.lemb||{}; _jornada = c.jornada||{};
   const d = c.dados||{};
   _dados.ganhos = d.ganhos||[]; _dados.gastos = d.gastos||[]; _dados.fixos = d.fixos||[]; _dados.caixa = d.caixa||{};
   return true;
@@ -964,26 +969,57 @@ function renderTudoLogo(){
 // ── LISTENERS ──────────────────────────────────────────────────────────────
 // Ao abrir, a tela mostra a cópia do aparelho. Entradas, gastos, contas e saldo inicial chegam do banco
 // separados; só trocamos a cópia quando os quatro chegaram, para nunca somar um pedaço novo com um velho.
-let _dadosFrescos = false, _chegados = new Set(), _pendentes = {}, _frescosTimer = null;
+// _dadosFrescos = a tela já usa o que veio do banco; _dadosCompletos() = os quatro chegaram de verdade.
+// Gravar a cópia, gerar as contas do mês e comemorar (medalha, nível, avisos) só com os dados completos.
+const _QUATRO = ['ganhos','gastos','fixos','caixa'];
+let _dadosFrescos = false, _chegados = new Set(), _falhou = new Set(), _pendentes = {}, _frescosTimer = null;
+let _copiaNaTela = false, _completosFeito = false;
+// Pedaços que já chegaram do banco nesta abertura (a cópia do aparelho não conta).
+let _aoVivo = new Set();
+function _dadosCompletos(){ return _QUATRO.every(x=>_chegados.has(x)); }
+// Tudo de que medalhas e nível dependem já veio do banco (nada da cópia, nada pela metade).
+function _prontoParaComemorar(){
+  return _dadosFrescos && _dadosCompletos() && ['planoDia','rendaJogo','jornada','reservas','cofrinho'].every(k=>_aoVivo.has(k));
+}
 function _aplicarPendentes(){
-  clearTimeout(_frescosTimer);
+  clearTimeout(_frescosTimer); _frescosTimer = null;
   Object.assign(_dados, _pendentes); _pendentes = {};
   _dadosFrescos = true;
   guardarCache(); renderTudoLogo();
-  gerarFixosRecorrentes(); // recorrência mensal (roda 1x por sessão)
+  // Recorrência mensal (1x por sessão). Ela grava no banco: só roda com as contas que vieram do banco.
+  if(_chegados.has('fixos')) gerarFixosRecorrentes();
+  _aposDadosCompletos();
+}
+// Uma vez por abertura, quando os quatro pedaços chegaram: avisos que dependem das contas.
+function _aposDadosCompletos(){
+  if(_completosFeito || !_dadosCompletos()) return;
+  _completosFeito = true;
+  // Avisa das contas a vencer (dá 2s para a pessoa ver o app antes de pedir permissão)
+  setTimeout(()=>{ if(isPro()) solicitarNotificacoes().then(ok=>{ if(ok) verificarNotificacoesBills(); }); }, 2000);
 }
 function _receberDados(k, valor){
-  if(_dadosFrescos){ _dados[k] = valor; guardarCache(); renderTudoLogo(); return true; }
-  _pendentes[k] = valor; _chegados.add(k);
-  // Se algum pedaço demorar demais (ex.: sem permissão), mostra o que já chegou em vez de ficar preso na cópia.
-  if(!_frescosTimer) _frescosTimer = setTimeout(_aplicarPendentes, 8000);
-  if(['ganhos','gastos','fixos','caixa'].every(x=>_chegados.has(x))) _aplicarPendentes();
+  _chegados.add(k); _aoVivo.add(k);
+  if(_dadosFrescos){ _dados[k] = valor; guardarCache(); renderTudoLogo(); _aposDadosCompletos(); return true; }
+  _pendentes[k] = valor;
+  if(_dadosCompletos()){ _aplicarPendentes(); return false; }
+  // Algum pedaço demorando: com a cópia do aparelho na tela, ela continua inteira até os quatro chegarem
+  // (nunca soma um pedaço novo com um velho). Sem cópia, depois de 20 s mostra o que chegou para não
+  // ficar preso no carregamento; nada é gravado nem comemorado até o resto chegar.
+  if(!_copiaNaTela && !_frescosTimer) _frescosTimer = setTimeout(_aplicarPendentes, 20000);
   return false;
+}
+// Um pedaço que o banco recusou (ex.: sem permissão) não vai chegar: não espera por ele.
+function _falhouDados(k, err){
+  console.warn(k, err);
+  _falhou.add(k);
+  if(!_dadosFrescos && _QUATRO.every(x=>_chegados.has(x) || _falhou.has(x))) _aplicarPendentes();
 }
 function escutarDados(){
   _dados = { ganhos:[], gastos:[], fixos:[], historico:[], caixa:{} };
-  _dadosFrescos = false; _chegados = new Set(); _pendentes = {}; clearTimeout(_frescosTimer); _frescosTimer = null;
-  if(lerCacheDados()){
+  _dadosFrescos = false; _chegados = new Set(); _falhou = new Set(); _pendentes = {}; clearTimeout(_frescosTimer); _frescosTimer = null;
+  _aoVivo = new Set(); _completosFeito = false;
+  _copiaNaTela = lerCacheDados();
+  if(_copiaNaTela){
     try{ renderNavMembros(); renderTudo(); }catch(e){ console.warn('cache', e); }
   }
 
@@ -1042,34 +1078,42 @@ function escutarDados(){
     renderCofrinho(); // a divisão por pessoa depende da lista de membros
   });
   const lista = snap => snap.val() ? Object.entries(snap.val()).map(([k,v])=>({...v, _key:k})) : [];
-  onValue(ref(db,`grupos/${grupoCode}/ganhos`), snap=>{ _receberDados('ganhos', lista(snap)); });
-  onValue(ref(db,`grupos/${grupoCode}/gastos`), snap=>{ _receberDados('gastos', lista(snap)); });
-  onValue(ref(db,`grupos/${grupoCode}/fixos`),  snap=>{ if(_receberDados('fixos', lista(snap))) gerarFixosRecorrentes(); });
-  onValue(ref(db,`grupos/${grupoCode}/caixa`),  snap=>{ _receberDados('caixa', snap.val() || {}); });
+  onValue(ref(db,`grupos/${grupoCode}/ganhos`), snap=>{ _receberDados('ganhos', lista(snap)); }, e=>_falhouDados('ganhos', e));
+  onValue(ref(db,`grupos/${grupoCode}/gastos`), snap=>{ _receberDados('gastos', lista(snap)); }, e=>_falhouDados('gastos', e));
+  onValue(ref(db,`grupos/${grupoCode}/fixos`),  snap=>{ if(_receberDados('fixos', lista(snap))) gerarFixosRecorrentes(); }, e=>_falhouDados('fixos', e));
+  onValue(ref(db,`grupos/${grupoCode}/caixa`),  snap=>{ _receberDados('caixa', snap.val() || {}); }, e=>_falhouDados('caixa', e));
   onValue(ref(db,`grupos/${grupoCode}/cofrinho`), snap=>{
+    _aoVivo.add('cofrinho');
     guardarCache();
     _cofrinho = snap.val() || null;
     renderTudoLogo();
   });
   onValue(ref(db,`grupos/${grupoCode}/reservas`), snap=>{
+    _aoVivo.add('reservas');
     guardarCache();
     _reservas = snap.val() || {};
     renderTudoLogo();
   });
   onValue(ref(db,`grupos/${grupoCode}/lembretes`), snap=>{
+    guardarCache();
     _lemb = snap.val() || {};
     renderTudoLogo();
   });
   onValue(ref(db,`grupos/${grupoCode}/rendaJogo`), snap=>{
+    _aoVivo.add('rendaJogo');
+    guardarCache();
     _rendaJogo = snap.val() || {};
     renderTudoLogo();
   });
   onValue(ref(db,`grupos/${grupoCode}/jornada`), snap=>{
+    _aoVivo.add('jornada');
+    guardarCache();
     _jornada = snap.val() || {};
     _jornadaOk = true;
     renderTudoLogo();
   });
   onValue(ref(db,`grupos/${grupoCode}/planoDia`), snap=>{
+    _aoVivo.add('planoDia');
     guardarCache();
     _plano = snap.val() || {};
     renderTudoLogo();
@@ -1342,13 +1386,14 @@ function mensagemMotivacional(saldo, totalGanho){
 }
 
 function renderMeu(){
-  // Esconde skeleton no primeiro render real
+  // Esconde skeleton no primeiro render real: com a cópia do aparelho ou com os dados do banco.
+  // Antes disso (aparelho sem cópia, banco ainda respondendo) não desenha: mostraria R$ 0,00 ou um saldo pela metade.
+  // (O aviso de contas a vencer saiu daqui: roda quando os dados chegam, em _aposDadosCompletos.)
   if(!_skeletonHidden){
+    if(!_dadosFrescos && !_copiaNaTela) return;
     _skeletonHidden = true;
     const sk = document.getElementById('skeleton-inicio');
     if(sk){ sk.classList.add('sk-hidden'); setTimeout(()=>sk.style.display='none', 320); }
-    // Verifica notificações de vencimento após 2s (dá tempo do usuário ver o app)
-    setTimeout(()=>{ if(isPro()) solicitarNotificacoes().then(ok=>{ if(ok) verificarNotificacoesBills(); }); }, 2000);
   }
   renderAvisoPlano();
   const target = membroAtivo || meuPerfil;
@@ -2808,13 +2853,17 @@ function renderJogoCard(){
   const sq = sequenciaDe(pid), x = xpDe(pid), xp = x.total, nv = nivelDe(xp), med = medalhasDe(pid).size;
   const eu = pid===meuPerfil;
   const mesNome = MESES[new Date().getMonth()].toLowerCase();
-  // Subiu de nível? comemora uma vez
-  if(eu){
+  // Subiu de nível? comemora uma vez. Só confere com tudo vindo do banco (a cópia do aparelho ou um
+  // pedaço faltando dão outro nível por um instante e a comemoração repetia a cada abertura).
+  // Guarda o maior nível do mês: se o XP cair e voltar, não comemora o mesmo nível de novo.
+  if(eu && _prontoParaComemorar()){
     const k = 'grana_nivel_'+grupoCode+'_'+pid+'_'+getML();
     try{
       const antes = localStorage.getItem(k);
-      if(antes!==null && nv.i > Number(antes)){ setTimeout(()=>{ showToast(`⬆️ Subiu para o nível ${nv.i+1}: ${nv.n.n}!`); soltarConfete(); }, 600); }
-      localStorage.setItem(k, nv.i);
+      if(antes===null || nv.i > Number(antes)){
+        if(antes!==null){ setTimeout(()=>{ showToast(`⬆️ Subiu para o nível ${nv.i+1}: ${nv.n.n}!`); soltarConfete(); }, 600); }
+        localStorage.setItem(k, nv.i);
+      }
     }catch(e){}
   }
   const ms = missoesDe(pid);
@@ -2945,17 +2994,21 @@ function medalhasDe(pid){
   return ok;
 }
 // Grava as medalhas novas de quem está usando o app e comemora.
-let _medalhaTimer = null;
+// Só com tudo vindo do banco: com um pedaço faltando (ex.: gastos ainda chegando) um mês no vermelho
+// parecia "no verde" e a medalha errada ficava gravada para sempre.
+let _medalhaTimer = null, _medalhaGravando = false;
 function conferirMedalhas(){
   clearTimeout(_medalhaTimer);
   _medalhaTimer = setTimeout(async ()=>{
-    if(!_jornadaOk || !meuPerfil || !grupoCode) return;
+    if(!_jornadaOk || !_prontoParaComemorar() || _medalhaGravando || !meuPerfil || !grupoCode) return;
     const gravadas = (_jornada||{})[meuPerfil] || {};
     const novas = [...medalhasCalculadas(meuPerfil)].filter(id=>!gravadas[id]);
     if(!novas.length) return;
     const primeiraVez = !Object.keys(gravadas).length;
     const up = {}; novas.forEach(id=>up[id]=Date.now());
+    _medalhaGravando = true;
     try{ await update(ref(db,`grupos/${grupoCode}/jornada/${meuPerfil}`), up); }catch(e){ return; }
+    finally{ _medalhaGravando = false; }
     if(primeiraVez && novas.length>1) showToast(`🏅 Você já tem ${novas.length} medalhas! Toque no 🔥 para ver`);
     else { const m = MEDALHAS.find(x=>x.id===novas[0]); if(m) showToast(`🏅 Nova medalha: ${m.e} ${m.n}!`); }
     haptic(30); soltarConfete();
@@ -3263,6 +3316,7 @@ function checarLembreteNoite(){
   const h = new Date();
   if(h.getHours() < 20) return;
   if(!planoDe(meuPerfil).dias.includes(h.getDay())) return;
+  if(!_dadosFrescos || !_dadosCompletos()) return;   // só com as entradas de verdade (não a cópia do aparelho)
   if(_dados.ganhos.some(g=>g.pid===meuPerfil && _ehHoje(g.ts))) return;
   const k = 'grana_lembrete_' + h.toDateString() + '_' + grupoCode;
   if(localStorage.getItem(k)) return;

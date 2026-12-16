@@ -137,6 +137,12 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   (`erroCampo`). Aviso "Sem internet" no topo (`#aviso-offline`). Chart.js só baixa ao desenhar o gráfico (`carregarChartJs`).
   Ao voltar ao app depois de 10 min procura versão nova; se já tinha chegada, recarrega ao voltar (sem janela aberta).
   Testar áreas seguras: cópia com `env(safe-area-inset-*)` trocado por 59px/34px.
+- **Abertura e cópia do aparelho (16/12/2026)**: `_dadosCompletos()` = ganhos, gastos, fixos e caixa chegaram do banco.
+  Com a cópia na tela (`_copiaNaTela`) ela fica inteira até os quatro chegarem (não mistura pedaço novo com velho); sem cópia,
+  o skeleton fica até chegar (desiste em 20 s). Pedaço recusado pelo banco: `_falhouDados`. Cópia só é gravada completa (agora
+  também com `rendaJogo`, `lemb`, `jornada`). Medalhas, "Subiu de nível" (guarda o maior nível do mês) e confete só com
+  `_prontoParaComemorar()`; contas do mês (`gerarFixosRecorrentes`) só com os fixos do banco; aviso de contas a vencer e
+  lembrete da noite só com dados completos (`_aposDadosCompletos`).
 - **Segurança (16/12/2026)**: códigos novos com `crypto` (`gerarCodigo` = 10 caracteres sem 0/O/1/I/L; `solo_` + 10).
   Entrar numa conta = `pedirAcesso`: grava `tentativas/{uid}` = `{ts: serverTimestamp, cod, conv}` (o banco aceita 1 a cada 3 s)
   e só então `acesso/{uid}`. **Convite** (`grupos/{codigo}/convite`): se existir, o código para entrar é `CODIGO-CONVITE`
