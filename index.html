@@ -566,7 +566,7 @@ function renderRevisarFixos(){
   // Resumo do que vai acontecer
   const ativos = _somaV(_rev.linhas.filter(l=>l.acao==='fica')) + _somaV(_rev.faltando.filter(f=>f.trazer));
   const nPula = _rev.linhas.filter(l=>l.acao==='pula').length, nAcabou = _rev.linhas.filter(l=>l.acao==='acabou').length;
-  document.getElementById('rev-resumo').innerHTML = `Total do mês: <b>${fmt(ativos)}</b>` +
+  document.getElementById('rev-resumo').innerHTML = `${modoApp==='solo' ? 'Total das contas' : 'Total das contas de todos'}: <b>${fmt(ativos)}</b>` +
     (nPula ? ` · ${nPula} pulando` : '') + (nAcabou ? ` · ${nAcabou} saindo de vez` : '');
 }
 const _numRev = v => parseBR(v);   // "1.5" = 1,50 e "1.500" = 1.500,00 (antes "1.5" virava 15)
@@ -1298,7 +1298,7 @@ function escutarDados(){
       : [];
     const seen = new Set();
     membros = raw.filter(m=>{ if(seen.has(m.id)) return false; seen.add(m.id); return true; });
-    renderNavMembros();
+    renderNavMembros(); renderPessoasConta();
     renderCofrinho(); // a divisão por pessoa depende da lista de membros
   });
   const lista = snap => snap.val() ? Object.entries(snap.val()).map(([k,v])=>({...v, _key:k})) : [];
@@ -1412,27 +1412,32 @@ function renderNavMembros(){
       <span>Todos</span>
     </div>`;
   nav.innerHTML = tabTodos + membros.map(m=>{
-    const podeRemover = m.id !== meuPerfil;
     return `
     <div class="membro-tab ${m.id===membroAtivo?'active':''}" onclick="setMembroAtivo('${m.id}')">
       <div class="membro-avatar" style="background:${m.cor}22;color:${m.cor}">${esc((m.nome||'?')[0].toUpperCase())}</div>
       <span>${esc(m.nome)}</span>
-      ${podeRemover?`<button class="membro-x" onclick="event.stopPropagation();removerMembro('${m.id}','${esc(m.nome).replace(/'/g,"\\'")}')">×</button>`:''}
     </div>`;
   }).join('');
   renderTudo();
 }
 
-window.removerMembro = async function(id, nome){
-  if(!confirm(`Remover o perfil "${nome}" e todos os dados dele? Essa ação não pode ser desfeita.\n\nO aparelho dessa pessoa perde o acesso e o código de convite da conta muda.`)) return;
+window.removerMembro = function(id, nome){
+  confirmarAcao({
+    titulo:`Remover ${nome} e apagar os lançamentos`, perigo:true, textoBotao:'Remover',
+    msg:`Tudo o que ${nome} lançou será apagado e não dá para desfazer. O aparelho dela perde o acesso e o código de convite da conta muda.`,
+    onConfirm: ()=>_removerMembroFeito(id, nome)
+  });
+};
+async function _removerMembroFeito(id, nome){
   // Remove o membro, tira o acesso dos aparelhos ligados a ele e troca o convite, tudo junto.
   const acessos = (await get(ref(db,`grupos/${grupoCode}/acesso`))).val() || {};
   const novoConv = gerarConvite();
   const ups = { [`membros/${id}`]: null, convite: novoConv };
   Object.entries(acessos).forEach(([uid, p])=>{ if(p === id && uid !== auth.currentUser?.uid) ups[`acesso/${uid}`] = null; });
   try{ await update(ref(db,`grupos/${grupoCode}`), ups); }
-  catch(e){ console.warn(e); showToast('Não deu pra remover. Confira a internet.','error'); return; }
+  catch(e){ console.warn(e); showToast('Não deu pra remover. Confira a internet e tente de novo.','error'); return; }
   localStorage.setItem('grana_conv', novoConv);
+  if(membroAtivo === id) membroAtivo = 'todos';
   // Remove ganhos, gastos e fixos do membro
   const tipos = ['ganhos','gastos','fixos'];
   for(const t of tipos){
@@ -1442,7 +1447,34 @@ window.removerMembro = async function(id, nome){
       if(v.pid === id) await remove(ref(db,`grupos/${grupoCode}/${t}/${k}`));
     }
   }
-  showToast('Perfil "'+nome+'" removido. Código novo para convidar: '+codigoParaEntrar());
+  abrirCodigoNovo(`${nome} foi removido(a). Para chamar alguém, use só este código novo.`);
+}
+
+// Janela com o código de convite novo e o botão Copiar (em vez de um aviso que some)
+window.abrirCodigoNovo = function(sub){
+  document.getElementById('cn-sub').textContent = sub || '';
+  document.getElementById('cn-codigo').textContent = codigoParaEntrar();
+  document.getElementById('modal-codigo-novo').classList.add('show');
+};
+window.fecharCodigoNovo = function(){ _fecharOverlay('modal-codigo-novo'); };
+window.copiarCodigoNovo = async function(){
+  const c = codigoParaEntrar();
+  try{ await navigator.clipboard.writeText(c); showToast('Código copiado!'); }catch(e){ showToast('Código: '+c); }
+};
+
+// Configurações › Pessoas da conta (só em conta com mais de uma pessoa)
+function renderPessoasConta(){
+  const box = document.getElementById('config-pessoas');
+  if(!box) return;
+  if(modoApp === 'solo' || membros.length < 2){ box.style.display = 'none'; box.innerHTML = ''; return; }
+  const tit = '<div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;font-weight:600">Pessoas da conta</div>';
+  box.innerHTML = tit + membros.map(m=>`
+    <div class="pessoa-linha">
+      <div class="membro-avatar" style="background:${m.cor}22;color:${m.cor}">${esc((m.nome||'?')[0].toUpperCase())}</div>
+      <span class="pessoa-nome">${esc(m.nome)}${m.id===meuPerfil ? ' <small>(você)</small>' : ''}</span>
+      ${m.id===meuPerfil ? '' : `<button class="pessoa-rem" onclick="removerMembro('${m.id}','${esc(m.nome).replace(/'/g,"\\'")}')">Remover</button>`}
+    </div>`).join('');
+  box.style.display = '';
 }
 
 window.setMembroAtivo = function(id){
@@ -3135,7 +3167,7 @@ function renderLanc(){
   if(grupos){
     resEl.innerHTML = gastos.length ? `<span>${gastos.length} gasto${gastos.length!==1?'s':''}</span><b class="out">−${fmt(tOut)}</b>` : '';
     listEl.innerHTML = gastos.length ? htmlGruposGastos(gastos, _lancTipo==='rep', isTodos, cats)
-      : `<div class="empty" style="padding:20px;text-align:center;color:var(--text3)">${termo ? 'Nada encontrado com “'+esc(_lancBusca.trim())+'”' : 'Nenhum gasto neste período'}</div>`;
+      : `<div class="empty" style="padding:20px;text-align:center;color:var(--text3)">${!_dadosCompletos() ? 'Carregando…' : termo ? 'Nada encontrado com “'+esc(_lancBusca.trim())+'”' : 'Nenhum gasto neste período'}</div>`;
     return;
   }
   const tx = [ ...(_lancTipo!=='out' ? ganhos : []), ...(_lancTipo!=='in' ? gastos : []) ];
@@ -3146,7 +3178,7 @@ function renderLanc(){
   // cada item leva o "·" na frente, então o ponto nunca fica sozinho no fim da linha
   resEl.innerHTML = tx.length ? partes.map(x=>`<span class="lr-it">${x}</span>`).join('') : '';
   if(!tx.length){
-    listEl.innerHTML = `<div class="empty" style="padding:20px;text-align:center;color:var(--text3)">${termo ? 'Nada encontrado com “'+esc(_lancBusca.trim())+'”' : (semana ? 'Nada lançado nos últimos 7 dias' : 'Nada lançado ainda. Toque em Recebi ou Gastei no Início.')}</div>`;
+    listEl.innerHTML = `<div class="empty" style="padding:20px;text-align:center;color:var(--text3)">${!_dadosCompletos() ? 'Carregando…' : termo ? 'Nada encontrado com “'+esc(_lancBusca.trim())+'”' : (semana ? 'Nada lançado nos últimos 7 dias' : 'Nada lançado ainda. Toque em Recebi ou Gastei no Início.')}</div>`;
     return;
   }
   listEl.innerHTML = htmlPorDia(tx, t=>itemLanc(t, isTodos, cats));
@@ -3307,9 +3339,12 @@ let _escolhaPedida = false;
 function pedirEscolhaJogo(){
   if(_escolhaPedida || !meuPerfil || !_skeletonHidden) return;
   try{ if(localStorage.getItem('grana_jogo')) return; }catch(e){ return; }
+  const criado = (_info||{}).criado;
+  if(criado && Date.now() - criado < DIA_MS) return;   // conta nova: pergunta só no dia seguinte
   _escolhaPedida = true;
   setTimeout(()=>{
-    if(document.querySelector('.modal-overlay.show')){ _escolhaPedida = false; return; }
+    const noInicio = document.getElementById('sec-meu')?.classList.contains('active');
+    if(!noInicio || document.querySelector('.modal-overlay.show')){ _escolhaPedida = false; return; }
     document.getElementById('modal-escolha-jogo')?.classList.add('show');
   }, 1800);
 }
@@ -3903,7 +3938,7 @@ function renderReservas(){
   cont.innerHTML = `
     <div class="res-h"><span>Guardado</span>${isTodos?'<small>de vocês</small>':''}</div>
     <div class="res-grid${temCofre?'':' tres'}">${Object.entries(RESERVAS).map(([tipo,r])=>`
-      <div class="res-tile" ${podeMexer?`onclick="abrirReserva('${tipo}')"`:''}>
+      <div class="res-tile" ${podeMexer?`onclick="abrirReserva('${tipo}')"`:`onclick="reservaDeOutro('${pid}')"`}>
         <div class="res-n"><span class="res-ic">${r.emoji}</span>${curto[tipo]||r.nome}</div>
         <div class="res-v">${fmt(reservaDe(tipo, pid))}</div>
       </div>`).join('')}${temCofre ? '' : `
@@ -3914,9 +3949,14 @@ function renderReservas(){
     </div>`;
 }
 
+window.reservaDeOutro = function(pid){
+  const m = membros.find(x=>x.id===pid);
+  showToast(`Só ${m ? m.nome : 'a outra pessoa'} mexe na reserva dela`);
+};
 // Modal guardar/tirar de uma reserva (sempre a parte de quem está usando o app)
-let _resTipo = 'emergencia', _resModo = 'guardar';
+let _resTipo = 'emergencia', _resModo = 'guardar', _resTipoFixo = false;
 window.abrirReserva = function(tipo){
+  _resTipoFixo = !!RESERVAS[tipo];   // o tipo já veio do quadrinho tocado: não precisa escolher de novo
   _resTipo = RESERVAS[tipo] ? tipo : 'emergencia';
   _resModo = 'guardar';
   document.getElementById('res-valor').value = '';
@@ -3933,6 +3973,11 @@ function syncModalReserva(){
   document.getElementById('res-saldo').textContent = `Você tem ${fmt(reservaDe(_resTipo, meuPerfil))} guardado aqui`;
   document.querySelectorAll('#res-modos .cofre-quem-op').forEach(b=>b.classList.toggle('ativo', b.dataset.v===_resModo));
   document.querySelectorAll('#res-tipos .cofre-quem-op').forEach(b=>b.classList.toggle('ativo', b.dataset.v===_resTipo));
+  const tem = reservaDe(_resTipo, meuPerfil) > 0;
+  const bTirar = document.querySelector('#res-modos [data-v="tirar"]');
+  if(bTirar){ bTirar.disabled = !tem; bTirar.style.opacity = tem ? '' : '.45'; }
+  if(!tem && _resModo==='tirar'){ _resModo = 'guardar'; document.querySelectorAll('#res-modos .cofre-quem-op').forEach(b=>b.classList.toggle('ativo', b.dataset.v===_resModo)); }
+  document.getElementById('res-tipos').style.display = _resTipoFixo ? 'none' : '';
   document.getElementById('res-btn').textContent = _resModo==='guardar' ? 'Guardar' : 'Tirar';
 }
 let _resSalvando = false;
@@ -5615,7 +5660,7 @@ function renderFixos(){
 
   const lista = document.getElementById('fixos-lista');
   if(fixos.length===0){
-    lista.innerHTML = '<div class="empty">Aqui ficam as contas de todo mês (aluguel, luz, internet) e as compras parceladas. Toque em + Adicionar conta.</div>';
+    lista.innerHTML = '<div class="empty">' + (_dadosCompletos() ? 'Aqui ficam as contas de todo mês (aluguel, luz, internet) e as compras parceladas. Toque em + Adicionar conta.' : 'Carregando…') + '</div>';
   } else {
     lista.innerHTML = fixos.map(f=>{
       const membro = membros.find(m=>m.id===f.pid)||{nome:'?', cor:'#888'};
@@ -5932,12 +5977,13 @@ function estadoFechamento(mesLabel){
 function _syncBotoesFechar(){
   const est = estadoFechamento(getMesAtivo());
   const prox = (mesSeguinteLabel(getMesAtivo())||'').split(' ')[0];
+  const nomeMes = (getMesAtivo()||'').split(' ')[0];
   const txt = est==='aberto' ? '💾 Fechar mês e passar o saldo'
             : est==='mudou'  ? `🔄 Números mudaram: atualizar o saldo de ${prox}`
-            : `✓ Mês fechado · saldo já passou para ${prox}`;
-  document.querySelectorAll('button.btn-fechar[onclick="fecharMes()"]').forEach(b=>{ b.textContent = txt; b.classList.toggle('fechado', est==='fechado'); });
+            : `✓ ${nomeMes} já foi fechado`;
+  document.querySelectorAll('button.btn-fechar[onclick="fecharMes()"]').forEach(b=>{ b.textContent = txt; b.classList.toggle('fechado', est==='fechado'); b.disabled = est==='fechado'; });
 }
-window.fecharMes = async function(){
+window.fecharMes = function(){
   const mesLabel = getMesAtivo();
   const { pids, plano, jaFechado } = _dadosFechamento(mesLabel);
   const prox = mesSeguinteLabel(mesLabel);
@@ -5945,16 +5991,29 @@ window.fecharMes = async function(){
     showToast('Esse mês já foi fechado e o saldo já passou para o mês seguinte.');
     return;
   }
+  const executar = ()=>_gravarFechamento(mesLabel, plano, jaFechado);
   if(jaFechado){
     const nome = pid => (membros.find(m=>m.id===pid)||{}).nome || 'Você';
     const linhas = Object.entries(plano.caixas).flatMap(([slug, pp])=>Object.entries(pp).map(([pid, v])=>{
       const mes = (_dadosMesDoSlug(slug)||slug);
       return `• ${pids.length>1 ? nome(pid)+': ' : ''}${mes} começa com ${fmtSigned(v)} (era ${fmtSigned(getCaixa(pid, slug))})`;
     }));
-    if(!confirm(`${mesLabel} já tinha sido fechado, mas os números mudaram depois disso (um lançamento corrigido ou o saldo inicial trocado).\n\nVai ficar assim:\n${linhas.join('\n')}\n\nAtualizar?`)) return;
+    confirmarAcao({ titulo:'Atualizar o saldo dos meses seguintes?', textoBotao:'Atualizar',
+      msg:`${mesLabel} já tinha sido fechado, mas os números mudaram depois disso (um lançamento corrigido ou o saldo inicial trocado).\n\nVai ficar assim:\n${linhas.join('\n')}`,
+      onConfirm: executar });
   } else {
-    if(!confirm(`Fechar "${mesLabel}"? O saldo final de cada um vira o saldo inicial de ${prox}. Nada é apagado, e o Resumo › Mês a mês já mostra este mês sozinho.`)) return;
+    confirmarAcao({ titulo:`Fechar ${mesLabel}?`, textoBotao:'Fechar mês',
+      msg:`O saldo final de cada um vira o saldo inicial de ${prox}. Nada é apagado, e o Resumo › Mês a mês já mostra este mês sozinho.`,
+      onConfirm: ()=>{
+        if(!ehMesAtualAtivo()){ executar(); return; }
+        // mês de hoje: o mês ainda não acabou, pede uma confirmação a mais
+        confirmarAcao({ titulo:'O mês ainda não acabou', textoBotao:'Fechar mesmo assim',
+          msg:`Hoje ainda é ${mesLabel}. Se fechar agora, o saldo de hoje vira o saldo inicial de ${prox}. Se lançar mais coisas depois, dá para atualizar o saldo.`,
+          onConfirm: executar });
+      } });
   }
+};
+async function _gravarFechamento(mesLabel, plano, jaFechado){
   const ups = {};
   Object.entries(plano.caixas).forEach(([slug, pp])=>Object.entries(pp).forEach(([pid, v])=>{ ups[`caixa/${slug}/${pid}`] = r2(v); }));
   const agora = Date.now();
@@ -5966,6 +6025,7 @@ window.fecharMes = async function(){
   catch(e){ console.warn(e); showToast('Não deu pra fechar. Confira a internet e tente de novo.','error'); return; }
   showToast(jaFechado ? 'Saldo atualizado nos meses seguintes' : 'Mês fechado! O saldo passou para o mês seguinte.');
 }
+
 // "dezembro-2026" → "Dezembro 2026"
 function _dadosMesDoSlug(slug){ const [m, a] = String(slug).split('-'); const i = MESES.findIndex(x=>x.toLowerCase()===m); return i>=0 ? MESES[i]+' '+a : null; }
 
@@ -6254,7 +6314,7 @@ function renderGuia(){
     { ok: typeof caixa === 'number', t:'Diga quanto dinheiro você já tinha', s:'O saldo inicial do mês', fn:'abrirEditarCaixa()' },
     { ok: (_dados.ganhos||[]).some(g=>g.pid===meuPerfil), t:'Lance sua primeira entrada', s:'Toque em Recebi quando entrar dinheiro', fn:"abrirModal('in')" },
     { ok: !!_plano[meuPerfil], t:'Monte seu plano do mês', s:'O app calcula sua meta e quanto dá pra gastar', fn:'abrirPlano()' },
-    { ok: !!l.agendaDiario, t:'Ligue o lembrete de lançar', s:'Um aviso por dia na agenda do celular', fn:'abrirConfiguracoes()' }
+    { ok: !!l.agendaDiario, t:'Ligue o lembrete de lançar', s:'Um aviso por dia na agenda do celular', fn:"abrirConfiguracoes('lembretes')" }
   ];
   const feitos = passos.filter(p=>p.ok).length;
   if(feitos === passos.length){ el.style.display='none'; salvarLemb({ guiaFim:true }).catch(()=>{}); return; }
@@ -6367,14 +6427,17 @@ window.compartilharCodigo = function(){
   compartilharCodigoTexto(code);
 }
 // Troca o convite: o código antigo deixa de servir para entrar; quem já está dentro continua normal.
-window.trocarConvite = async function(){
-  if(!confirm('Trocar o código de convite?\n\nO código antigo deixa de servir para alguém entrar. Quem já usa a conta continua normal.')) return;
-  const novo = gerarConvite();
-  try{ await set(ref(db,`grupos/${grupoCode}/convite`), novo); }
-  catch(e){ showToast('Não deu pra trocar. Confira a internet.','error'); return; }
-  localStorage.setItem('grana_conv', novo);
-  document.getElementById('config-codigo').textContent = codigoParaEntrar();
-  showToast('Código novo: '+codigoParaEntrar());
+window.trocarConvite = function(){
+  confirmarAcao({ titulo:'Trocar o código de convite?', textoBotao:'Trocar',
+    msg:'O código antigo deixa de servir para alguém entrar. Quem já usa a conta continua normal.',
+    onConfirm: async ()=>{
+      const novo = gerarConvite();
+      try{ await set(ref(db,`grupos/${grupoCode}/convite`), novo); }
+      catch(e){ showToast('Não deu pra trocar. Confira a internet e tente de novo.','error'); return; }
+      localStorage.setItem('grana_conv', novo);
+      document.getElementById('config-codigo').textContent = codigoParaEntrar();
+      abrirCodigoNovo('Passe só este código para quem for entrar. O antigo não vale mais.');
+    } });
 }
 
 window.desconectar = function(){
@@ -6405,14 +6468,16 @@ window.sairDoLogin = async function(){
   location.reload();
 }
 
-window.abrirConfiguracoes = function(){
+window.abrirConfiguracoes = function(alvo){
   const code = codigoParaEntrar();
   document.getElementById('config-codigo').textContent = code;
   document.getElementById('config-email').textContent = auth.currentUser?.email || 'pelo código (sem e-mail)';
   renderProtecao();
   renderConfigLembretes();
-  document.getElementById('modal-config').classList.add('show');
+  renderPessoasConta();
+  const _mc = document.getElementById('modal-config'); _mc.classList.add('show'); const _cd = _mc.querySelector('.modal-card'); if(_cd) _cd.scrollTop = 0;
   _syncTemaUI(); _syncJogoUI();
+  if(alvo==='lembretes') setTimeout(()=>{ const l = document.getElementById('config-lembretes'); if(l) l.scrollIntoView({block:'start', behavior:'smooth'}); }, 160);
 }
 // ── E-mail e senha nas Configurações ──────────────────────────────────────
 // Conta antiga (login automático pelo código): cadastra e-mail e senha sem perder nada (mesmo login).
@@ -6646,23 +6711,30 @@ function carregarMeta(){
 }
 
 window.definirMeta = function(){
-  const atual = _metaMensal > 0 ? String(_metaMensal).replace('.',',') : '';
-  const val = prompt('Meta de gastos do mês (R$):\nDeixe em branco para remover', atual);
-  if(val === null) return;
-  if(val.trim() === ''){
+  const inp = document.getElementById('meta-valor');
+  inp.value = _metaMensal > 0 ? String(_metaMensal).replace('.',',') : '';
+  document.querySelectorAll('#modal-meta .erro-msg').forEach(e=>e.remove());
+  document.getElementById('modal-meta').classList.add('show');
+};
+window.fecharMeta = function(){ _fecharOverlay('modal-meta'); };
+window.salvarMeta = function(){
+  const inp = document.getElementById('meta-valor'), val = inp.value.trim();
+  if(val === ''){
     localStorage.removeItem('grana_meta_' + (grupoCode||''));
     _metaMensal = 0;
     renderMeta();
+    fecharMeta();
     showToast('Meta removida');
     return;
   }
   const num = parseBR(val);   // "1.500" e "1.500,00" = mil e quinhentos (antes virava R$ 1,50)
-  if(!(num > 0)){ showToast('Valor inválido','error'); return; }
+  if(!(num > 0)){ erroCampo(inp, 'Digite o valor'); return; }
   _metaMensal = num;
   localStorage.setItem('grana_meta_' + (grupoCode||''), num);
   renderMeta();
-  showToast('Meta definida!');
-}
+  fecharMeta();
+  showToast('Meta definida! Ela aparece no Início');
+};
 
 function renderMeta(){
   const el = document.getElementById('card-meta');
@@ -6748,6 +6820,18 @@ init();
     if(dx < 0 && _tabAtiva < tabs.length - 1) showSection(tabs[_tabAtiva + 1], _tabAtiva + 1);
     else if(dx > 0 && _tabAtiva > 0) showSection(tabs[_tabAtiva - 1], _tabAtiva - 1);
   }, {passive:true});
+})();
+
+// Janelas longas sempre abrem lá em cima (e não onde a pessoa tinha parado da última vez)
+(function(){
+  const mo = new MutationObserver(ms=>ms.forEach(m=>{
+    const el = m.target;
+    if(el.classList.contains('show') && !String(m.oldValue||'').split(/\s+/).includes('show')){
+      const c = el.querySelector('.modal-card');
+      el.scrollTop = 0; if(c) c.scrollTop = 0;
+    }
+  }));
+  document.querySelectorAll('.modal-overlay').forEach(o=>mo.observe(o, {attributes:true, attributeFilter:['class'], attributeOldValue:true}));
 })();
 </script>
 <style>
@@ -6869,6 +6953,8 @@ html[data-theme="light"]{
 .cofre-quem-op{flex:1;min-width:90px;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;border-radius:12px;border:1px solid var(--border2);background:var(--surface2);color:var(--text);font-size:14px;font-weight:600;cursor:pointer}
 .cofre-quem-op small{color:var(--text3);font-weight:500;font-size:11px}
 .cofre-quem-op.ativo{border-color:var(--gold);background:var(--gold-bg);color:var(--gold)}
+html:not([data-theme="light"]) .cofre-quem-op.ativo{background:rgba(183,165,241,.22)}
+.cofre-quem-op.ativo::before{content:'✓';font-weight:800}
 .cofre-novo:active{transform:scale(0.98)}
 .cofre-cfg:active{transform:scale(0.85)}
 .tema-pill:active{transform:scale(0.97)}
@@ -6924,7 +7010,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .btn{width:100%;border:none;border-radius:var(--radius-sm);padding:14px;font-size:15px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;transition:opacity 0.2s;}
 .btn:active{opacity:0.8;}
 .btn-gold{background:linear-gradient(135deg,var(--gold-light),var(--gold));color:#fff;font-weight:700;}
-.btn-green{background:var(--green);color:#020d05;font-weight:700;}
+.btn-green{background:#0f9d6e;color:#fff;font-weight:700;}
 .btn-ghost{background:var(--surface2);color:var(--text2);}
 .codigo-box{background:var(--surface2);border-radius:var(--radius-sm);padding:16px;text-align:center;margin:12px 0;border:1px solid var(--gold-border);}
 .codigo-val{font-family:'Inter',sans-serif;font-size:22px;font-weight:800;letter-spacing:3px;word-break:break-all;color:var(--gold);}
@@ -6954,6 +7040,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .mes-nav{display:flex;align-items:center;gap:2px;}
 .mes-arrow{background:none;border:none;color:var(--gold);font-size:20px;cursor:pointer;padding:2px 5px;line-height:1;font-weight:700;opacity:0.75;}
 .mes-arrow:active{opacity:0.4;}
+.sync-dot.off{background:#9a93b5!important;box-shadow:none!important}
 .sync-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 7px var(--green);}
 .code-badge{
   font-size:17px;color:var(--text3);background:transparent;
@@ -7013,7 +7100,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 
 /* sec header */
 .sec-header{padding:18px 0 14px;}
-.sec-titulo{font-family:'Inter',sans-serif;font-size:22px;font-weight:800;letter-spacing:-0.5px;}
+.sec-titulo{font-family:var(--fonte-marca);font-size:22px;font-weight:800;letter-spacing:-0.5px;}
 .sec-subtitulo{font-size:13px;color:var(--text2);margin-top:3px;}
 
 /* cards */
@@ -7117,7 +7204,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .fixo-resumo{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;}
 .fixo-stat{background:var(--surface2);border-radius:var(--radius-sm);padding:12px;text-align:center;border:1px solid var(--border);}
 .fixo-stat-label{font-size:10px;color:var(--text3);margin-bottom:4px;font-weight:600;text-transform:uppercase;letter-spacing:0.4px;}
-.fixo-stat-val{font-size:16px;font-weight:700;font-family:'Inter',sans-serif;}
+.fixo-stat-val{font-size:clamp(13px,4vw,16px);white-space:nowrap;font-weight:700;font-family:'Inter',sans-serif;}
 .fixo-hint{font-size:12px;color:var(--text3);text-align:center;padding:8px 0 4px;font-style:italic;}
 .btn-revisar{width:100%;margin-top:8px;padding:11px;border-radius:12px;background:var(--gold-bg);border:1px solid var(--gold-border);color:var(--gold);font-weight:700;font-size:14px;cursor:pointer;font-family:inherit}
 .rev-banner{display:flex;align-items:center;gap:12px;margin:10px 0 4px;padding:12px 14px;border-radius:14px;background:var(--gold-bg);border:1px solid var(--gold-border);cursor:pointer}
@@ -7228,6 +7315,15 @@ html:not([data-theme="light"]) .toast.toast-warn{background:#3b2f10;border-color
 .toast.toast-undo{display:flex;align-items:center;gap:12px;white-space:normal;padding:10px 16px;}
 .toast-undo-btn{background:var(--gold);color:#fff;border:none;border-radius:20px;padding:4px 12px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;flex-shrink:0;}
 
+#modal-confirm,#modal-codigo-novo,#modal-meta{z-index:230}
+#confirm-msg{white-space:pre-line}
+.pessoa-linha{display:flex;align-items:center;gap:10px;padding:6px 0}
+.pessoa-nome{flex:1;min-width:0;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis}
+.pessoa-nome small{color:var(--text3);font-weight:500}
+.btn-fechar:disabled{opacity:.65;cursor:default}
+.pessoa-rem{background:var(--red-bg);color:var(--red);border:1px solid transparent;border-radius:10px;padding:7px 12px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Inter',sans-serif}
+/* um só tom para os títulos das janelas */
+.modal-titulo,.modal-titulo.in,.modal-titulo.out{color:var(--gold)!important}
 #confirm-ok{background:var(--pri-grad);color:#fff}
 #confirm-ok.perigo{background:var(--red);color:#fff}
 
@@ -7587,8 +7683,8 @@ button{touch-action:manipulation}
   font-size:15px;font-weight:700;cursor:pointer;font-family:'Inter',sans-serif;
 }
 .modal-btn-cancel{background:var(--surface2);color:var(--text2);}
-.modal-btn-confirm.in{background:linear-gradient(135deg,#34d399,#10b981);color:#052e1f;}
-.modal-btn-confirm.out{background:linear-gradient(135deg,#ff8585,#ef4444);color:#1a0303;}
+.modal-btn-confirm.in{background:linear-gradient(135deg,#0f9d6e,#0b7d58);color:#fff;}
+.modal-btn-confirm.out{background:linear-gradient(135deg,#e2552f,#c23d1c);color:#fff;}
 
 /* ── STAGGER ANIMAÇÃO NOS CARDS ── */
 @keyframes cardSlideIn{
@@ -9339,6 +9435,34 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
   </div>
 </div>
 
+<div class="modal-overlay" id="modal-codigo-novo" onclick="if(event.target===this)fecharCodigoNovo()">
+  <div class="modal-card" style="max-width:340px">
+    <div class="modal-handle"></div>
+    <div class="modal-titulo">🔒 Código novo da conta</div>
+    <div class="modal-sub" id="cn-sub"></div>
+    <div style="background:var(--surface2);border-radius:12px;padding:14px;margin:6px 0 14px;text-align:center">
+      <div style="font-size:22px;font-weight:800;letter-spacing:1.5px;color:var(--gold);font-family:'Inter',sans-serif;word-break:break-all" id="cn-codigo"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="modal-btn modal-btn-cancel" onclick="fecharCodigoNovo()">Fechar</button>
+      <button class="modal-btn modal-btn-confirm" style="background:var(--pri-grad);color:#fff" onclick="copiarCodigoNovo()">📋 Copiar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-meta" onclick="if(event.target===this)fecharMeta()">
+  <div class="modal-card" style="max-width:340px">
+    <div class="modal-handle"></div>
+    <div class="modal-titulo">🎯 Meta de gastos do mês</div>
+    <div class="modal-sub">Quanto você quer gastar, no máximo, por mês. Deixe vazio para tirar a meta.</div>
+    <input class="inp" id="meta-valor" inputmode="decimal" placeholder="Ex: 3.000"/>
+    <div class="modal-actions" style="margin-top:12px">
+      <button class="modal-btn modal-btn-cancel" onclick="fecharMeta()">Cancelar</button>
+      <button class="modal-btn modal-btn-confirm" style="background:var(--pri-grad);color:#fff" onclick="salvarMeta()">Salvar</button>
+    </div>
+  </div>
+</div>
+
 <!-- ════════════════════════════════════════════════════════
      MODAL BOAS-VINDAS (1ª vez)
 ════════════════════════════════════════════════════════ -->
@@ -9411,6 +9535,9 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
       <button class="btn btn-ghost" style="margin-top:10px;padding:10px;font-size:13px" onclick="trocarConvite()">🔒 Trocar código de convite</button>
       <div style="font-size:12px;color:var(--text2);margin-top:10px">Entrou como: <b id="config-email"></b></div>
     </div>
+
+    <!-- Pessoas da conta (só com 2 ou mais) -->
+    <div id="config-pessoas" style="display:none;background:var(--surface2);border-radius:12px;padding:14px 16px;margin:8px 0;border:1px solid var(--border)"></div>
 
     <!-- Lembretes: diário, DAS do MEI e cartão -->
     <div id="config-lembretes" style="background:var(--surface2);border-radius:12px;padding:14px 16px;margin:8px 0;border:1px solid var(--border)"></div>
@@ -9530,6 +9657,7 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
   d.textContent = '📡 Sem internet — o que você lançar será enviado quando voltar';
   function mostrar(){
     if(!document.body.contains(d)) document.body.appendChild(d);
+    document.querySelectorAll('.sync-dot').forEach(function(x){ var off = navigator.onLine === false; x.classList.toggle('off', off); x.title = off ? 'Sem internet' : 'Sincronizado'; });
     if(navigator.onLine === false) d.classList.add('show');
     else if(d.classList.contains('show')){
       d.textContent = '✓ Internet de volta — tudo sincronizado';
