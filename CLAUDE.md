@@ -121,7 +121,8 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
 - **XP por ação (16/12/2026, substitui o XP pela renda)**: o valor que entra não dá XP. `xpDe` (calculado na hora, nada novo no
   banco; valores em `XP_ACAO`): dia anotado +10, meta do dia batida +10 (só dia de trabalho, meta = `metaDiaDe`), cada 7 seguidos
   +20 (`sequenciaDe(...).seteEm`), missão da semana +25 (até 3; semanas com algum dia no mês), guardou na semana +15 (líquido de
-  `reservasMovs` + `cofrinhoMovs`, `_guardouLiquido`), nenhuma conta do mês atrasada agora +40, bateu o desafio +100.
+  `reservasMovs` + `cofrinhoMovs`, `_guardouLiquido`), contas em dia +40 (só com 1+ conta fixa no mês, sem as pausadas, e
+  nenhuma atrasada agora; sem conta fixa = 0), bateu o desafio +100.
   Níveis: Aprendiz 0 · Organizado 100 · Focado 250 · Guardião 400 · Estrategista 550 · Mestre 750 · Lenda 950.
   Contra trapaça (`_valeXp`): só lançamento feito no dia ou no seguinte (`criadoEm`, antigos usam `ts`), sem data futura; no Modo
   Jogo o atrasado também não segura o 🔥 (`sequenciaDe(pid, estrito)`; o Simples segue igual). Meta abaixo da metade do que

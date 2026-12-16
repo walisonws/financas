@@ -2769,18 +2769,19 @@ function xpDe(pid){
     if(b.agora < fim.getTime()) semana = { missoes:ms, guardou };
   });
   const mes = getML(), diaHj = h.getDate();
-  const atrasadas = (_dados.fixos||[]).filter(f=>f.pid===pid && f.mes===mes && !_pendingDeletes.has(f._key)
-    && !fixoPausado(f) && !f.pago && f.dia && Number(f.dia) < diaHj).length;
+  // Contas em dia: só para quem tem pelo menos 1 conta fixa no mês (sem as pausadas) e nenhuma atrasada agora
+  const contasMes = (_dados.fixos||[]).filter(f=>f.pid===pid && f.mes===mes && !_pendingDeletes.has(f._key) && !fixoPausado(f));
+  const atrasadas = contasMes.filter(f=>!f.pago && f.dia && Number(f.dia) < diaHj).length;
   const des = desafioDe(pid).valor;
   const entrou = _somaV(b.gan.filter(g=>g.mes===mes && !(Number(g.ts) > b.agora)));
   const bateu = des>0 && entrou >= des;
   const partes = { dias:nDias*XP_ACAO.dia, meta:nMeta*XP_ACAO.meta, seq7:nSeq7*XP_ACAO.seq7, missoes:nMis*XP_ACAO.missao,
-    guardou:nGuardou*XP_ACAO.guardou, contas:atrasadas?0:XP_ACAO.contas, desafio:bateu?XP_ACAO.desafio:0 };
+    guardou:nGuardou*XP_ACAO.guardou, contas:(contasMes.length && !atrasadas)?XP_ACAO.contas:0, desafio:bateu?XP_ACAO.desafio:0 };
   const kHoje = _diaKey(hoje0);
   return {
     total: Object.values(partes).reduce((a,v)=>a+v,0), partes,
     n: { dias:nDias, meta:nMeta, seq7:nSeq7, missoes:nMis, guardou:nGuardou },
-    atrasadas, entrou, des, bateu, seq: b.seq,
+    atrasadas, nContas:contasMes.length, entrou, des, bateu, seq: b.seq,
     semana: semana || { missoes:missoesDe(pid, null, b), guardou:false },
     hoje: { anotado:b.anot.has(kHoje), trabalhaHoje:b.dias.includes(h.getDay()), meta:b.meta, metaVale:b.metaVale,
             entrou:b.entrouDia[kHoje]||0, metaBatida:b.metaBatida(hoje0) },
@@ -3146,12 +3147,12 @@ function renderJornada(){
       ['🔥', 'A cada 7 dias seguidos', x.n.seq7, x.partes.seq7],
       ['⚔️', 'Missões cumpridas', x.n.missoes, x.partes.missoes],
       ['🐷', 'Semanas guardando dinheiro', x.n.guardou, x.partes.guardou],
-      ['✅', 'Contas em dia', x.atrasadas ? (x.atrasadas===1 ? '1 atrasada' : x.atrasadas+' atrasadas') : 'nenhuma atrasada', x.partes.contas],
+      ['✅', 'Contas em dia', !x.nContas ? 'nenhuma conta fixa no mês' : x.atrasadas ? (x.atrasadas===1 ? '1 atrasada' : x.atrasadas+' atrasadas') : 'nenhuma atrasada', x.partes.contas],
       ['🏁', 'Desafio do mês', x.bateu ? 'batido!' : (x.des>0 ? fmt(x.entrou)+' de '+fmt(x.des) : 'sem desafio'), x.partes.desafio],
     ].map(l=>`<div><span>${l[0]} ${l[1]} <small>${l[2]}</small></span><b>+${l[3]}</b></div>`).join('')}</div>
     <div class="jn-regra">O nível é do mês e recomeça todo dia 1. O XP vem do que você faz, não do valor que entra:
       dia anotado +${XP_ACAO.dia}, meta do dia batida +${XP_ACAO.meta} (em dia de trabalho), cada 7 dias seguidos +${XP_ACAO.seq7},
-      missão da semana +${XP_ACAO.missao} (até 3), guardar dinheiro na semana +${XP_ACAO.guardou}, nenhuma conta do mês atrasada +${XP_ACAO.contas}
+      missão da semana +${XP_ACAO.missao} (até 3), guardar dinheiro na semana +${XP_ACAO.guardou}, contas fixas do mês sem atraso +${XP_ACAO.contas} (precisa ter pelo menos uma)
       e bater o desafio do mês +${XP_ACAO.desafio}. Lançamento feito mais de 1 dia depois, ou com data futura, continua nas contas mas não dá XP.
       ${pid===meuPerfil?'<a class="jn-link" onclick="fecharJornada();setTimeout(abrirDesafio,260)">Mudar meu desafio ›</a>':''}</div>`; })() : ''}
     <div class="sec-mini" style="margin:16px 0 8px">Medalhas · ${tem.size} de ${MEDALHAS.length}</div>
