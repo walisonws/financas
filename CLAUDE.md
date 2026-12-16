@@ -143,6 +143,13 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   também com `rendaJogo`, `lemb`, `jornada`). Medalhas, "Subiu de nível" (guarda o maior nível do mês) e confete só com
   `_prontoParaComemorar()`; contas do mês (`gerarFixosRecorrentes`) só com os fixos do banco; aviso de contas a vencer e
   lembrete da noite só com dados completos (`_aposDadosCompletos`).
+- **Apagar com Desfazer (17/12/2026)**: `apagarComDesfazer` some na hora e apaga no banco em 4 s; o que falta apagar fica
+  anotado em `grana_apagar_{codigo}` e, se o app sair da tela, recarregar ou fechar, apaga já (`_apagarPendentesJa`); ao abrir,
+  `_retomarApagar` termina. A cópia do aparelho nunca leva o que está sendo apagado (`_semApagados`).
+- **Sair da conta (17/12/2026)**: `sairDoLogin` (trava `_saindo`) espera o banco apagar o que estava no Desfazer (até 4 s),
+  faz `signOut` e só então `goOffline` e apaga o aparelho; se o `signOut` falhar, não apaga nada. Se saiu só pela metade,
+  `grana_sair_pendente` termina de sair ao abrir. Caso raro: apagar e sair na hora com internet muito lenta (mais de 4 s) pode
+  deixar o item no banco.
 - **Segurança (16/12/2026)**: códigos novos com `crypto` (`gerarCodigo` = 10 caracteres sem 0/O/1/I/L; `solo_` + 10).
   Entrar numa conta = `pedirAcesso`: grava `tentativas/{uid}` = `{ts: serverTimestamp, cod, conv}` (o banco aceita 1 a cada 3 s)
   e só então `acesso/{uid}`. **Convite** (`grupos/{codigo}/convite`): se existir, o código para entrar é `CODIGO-CONVITE`
