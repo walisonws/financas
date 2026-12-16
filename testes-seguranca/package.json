@@ -1,0 +1,13 @@
+{
+  "name": "provifin-testes-seguranca",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node gerar-regras.mjs && firebase emulators:exec --only database --project demo-provifin \"node teste.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^3",
+    "firebase": "^10",
+    "firebase-tools": "^13"
+  }
+}

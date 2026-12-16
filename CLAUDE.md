@@ -137,6 +137,17 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   (`erroCampo`). Aviso "Sem internet" no topo (`#aviso-offline`). Chart.js só baixa ao desenhar o gráfico (`carregarChartJs`).
   Ao voltar ao app depois de 10 min procura versão nova; se já tinha chegada, recarrega ao voltar (sem janela aberta).
   Testar áreas seguras: cópia com `env(safe-area-inset-*)` trocado por 59px/34px.
+- **Segurança (16/12/2026)**: códigos novos com `crypto` (`gerarCodigo` = 10 caracteres sem 0/O/1/I/L; `solo_` + 10).
+  Entrar numa conta = `pedirAcesso`: grava `tentativas/{uid}` = `{ts: serverTimestamp, cod, conv}` (o banco aceita 1 a cada 3 s)
+  e só então `acesso/{uid}`. **Convite** (`grupos/{codigo}/convite`): se existir, o código para entrar é `CODIGO-CONVITE`
+  (`codigoParaEntrar`, `separarCodigo`; guardado em `grana_conv`). Remover perfil tira o acesso de quem o usava e troca o
+  convite numa gravação só; Configurações tem "Trocar código de convite". Quem perdeu o acesso não fica recarregando
+  (`entrarComUsuario` confere e apaga `usuarios/{uid}`). Cópia do aparelho v2 com `uid` e no máximo 45 dias. Sair =
+  `limparDadosConta` (apaga todo `grana_*` menos `grana_jogo` e `grana_instalar_fechado`).
+  Regras novas (em `admin.html`): `criado`, `pagoEm`, `limitePessoas` só o dono; conta nova com `criado` de agora; sem plano
+  em dia não **cria** ganho/gasto/conta (editar e apagar pode); `valor` número 0–100 mi; textos até 300.
+  **Ordem para publicar**: primeiro o app (aceita regras velhas e novas), depois colar as regras no Firebase.
+  Testes das regras: `testes-seguranca/` (`npm install`, `npm test`; precisa de Java). Não usam o banco real.
 
 ## Backups
 - **backup-antes-do-jogo-2026-12-15** (tag no Git, commit f584c2f): app como estava antes das ideias de jogo/gamificação.

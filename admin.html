@@ -250,9 +250,12 @@ const VITALICIO_ATE = () => Date.now() + 99*365*DIA;
 
 // Regras do banco. ADMIN_UID é trocado pelo código do dono na hora de copiar.
 // - Cada pessoa só lê/grava a conta em que tem acesso (grupos/{codigo}/acesso/{uid}).
-// - Plano e validade só o dono muda (o app não consegue se dar Pro sozinho).
-// - Conta nova só nasce como "trial" de até 32 dias (o app dá 30), e só com login de e-mail (não pelo login automático).
-// - Quem já usava o app entra pelo login automático (anônimo) ligado ao código que tinha no aparelho.
+// - Plano, validade, data de criação, pagamento e limite de pessoas: só o dono muda.
+// - Conta nova só nasce como "trial" de até 32 dias, com data de criação de agora, e só com login de e-mail.
+// - Entrar numa conta: antes grava tentativas/{uid} (1 a cada 3 s, com o código e o convite); o banco confere.
+// - Se a conta tem "convite", só entra quem informar o convite certo (quem já está dentro não é afetado).
+// - Tirar o acesso de outra pessoa: só junto com a remoção do perfil dela (mesma gravação).
+// - Sem plano em dia não cria lançamento novo (ganhos, gastos, contas); editar e apagar continuam.
 const REGRAS = `{
   "rules": {
     ".read": false,
@@ -265,6 +268,13 @@ const REGRAS = `{
         ".write": "auth != null && auth.uid === $uid"
       }
     },
+    "tentativas": {
+      ".read": "auth != null && auth.uid === 'ADMIN_UID'",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid && newData.exists()",
+        ".validate": "newData.child('ts').val() === now && (!data.exists() || now - data.child('ts').val() >= 3000) && newData.child('cod').isString() && newData.child('cod').val().length <= 40 && (!newData.child('conv').exists() || (newData.child('conv').isString() && newData.child('conv').val().length <= 20))"
+      }
+    },
     "grupos": {
       ".read": "auth != null && auth.uid === 'ADMIN_UID'",
       ".write": "auth != null && auth.uid === 'ADMIN_UID'",
@@ -272,18 +282,46 @@ const REGRAS = `{
         ".read": "auth != null && data.child('acesso').child(auth.uid).exists()",
         "acesso": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && root.child('grupos').child($code).child('info').exists()",
+            ".write": "auth != null && ((auth.uid === $uid && newData.exists() && root.child('grupos').child($code).child('info').exists() && (data.exists() || (root.child('tentativas').child(auth.uid).child('cod').val() === $code && root.child('tentativas').child(auth.uid).child('ts').val() > now - 60000 && (!root.child('grupos').child($code).child('convite').exists() || root.child('grupos').child($code).child('convite').val() === root.child('tentativas').child(auth.uid).child('conv').val())))) || (auth.uid === $uid && !newData.exists()) || (!newData.exists() && root.child('grupos').child($code).child('acesso').child(auth.uid).exists() && !newData.parent().parent().child('membros').child(data.val()).exists()))",
             ".validate": "newData.isString() && newData.val().length <= 4"
           }
         },
+        "convite": {
+          ".write": "auth != null && root.child('grupos').child($code).child('acesso').child(auth.uid).exists()",
+          ".validate": "newData.isString() && newData.val().length >= 4 && newData.val().length <= 20"
+        },
         "info": {
-          ".write": "auth != null && auth.provider !== 'anonymous' && !data.exists() && newData.child('plano').val() === 'trial' && newData.child('validoAte').isNumber() && newData.child('validoAte').val() <= now + 2764800000",
+          ".write": "auth != null && auth.provider !== 'anonymous' && !data.exists() && newData.child('plano').val() === 'trial' && newData.child('validoAte').isNumber() && newData.child('validoAte').val() <= now + 2764800000 && newData.child('criado').isNumber() && newData.child('criado').val() >= now - 86400000 && newData.child('criado').val() <= now + 86400000 && !newData.child('pagoEm').exists() && !newData.child('limitePessoas').exists()",
           "$campo": {
-            ".write": "auth != null && $campo !== 'plano' && $campo !== 'validoAte' && root.child('grupos').child($code).child('acesso').child(auth.uid).exists()"
+            ".write": "auth != null && $campo !== 'plano' && $campo !== 'validoAte' && $campo !== 'criado' && $campo !== 'pagoEm' && $campo !== 'limitePessoas' && root.child('grupos').child($code).child('acesso').child(auth.uid).exists()"
+          }
+        },
+        "ganhos": {
+          "$id": {
+            ".write": "auth != null && root.child('grupos').child($code).child('acesso').child(auth.uid).exists() && (data.exists() || (root.child('grupos').child($code).child('info').child('plano').val() === 'vitalicio' || !root.child('grupos').child($code).child('info').child('plano').exists() || !root.child('grupos').child($code).child('info').child('criado').exists() || root.child('grupos').child($code).child('info').child('criado').val() < 1796608971000 || root.child('grupos').child($code).child('info').child('validoAte').val() > now))",
+            "valor": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100000000" },
+            "pid": { ".validate": "newData.isString() && newData.val().length <= 8" },
+            "desc": { ".validate": "newData.isString() && newData.val().length <= 300" }
+          }
+        },
+        "gastos": {
+          "$id": {
+            ".write": "auth != null && root.child('grupos').child($code).child('acesso').child(auth.uid).exists() && (data.exists() || (root.child('grupos').child($code).child('info').child('plano').val() === 'vitalicio' || !root.child('grupos').child($code).child('info').child('plano').exists() || !root.child('grupos').child($code).child('info').child('criado').exists() || root.child('grupos').child($code).child('info').child('criado').val() < 1796608971000 || root.child('grupos').child($code).child('info').child('validoAte').val() > now))",
+            "valor": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100000000" },
+            "pid": { ".validate": "newData.isString() && newData.val().length <= 8" },
+            "nome": { ".validate": "newData.isString() && newData.val().length <= 300" }
+          }
+        },
+        "fixos": {
+          "$id": {
+            ".write": "auth != null && root.child('grupos').child($code).child('acesso').child(auth.uid).exists() && (data.exists() || (root.child('grupos').child($code).child('info').child('plano').val() === 'vitalicio' || !root.child('grupos').child($code).child('info').child('plano').exists() || !root.child('grupos').child($code).child('info').child('criado').exists() || root.child('grupos').child($code).child('info').child('criado').val() < 1796608971000 || root.child('grupos').child($code).child('info').child('validoAte').val() > now))",
+            "valor": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100000000" },
+            "pid": { ".validate": "newData.isString() && newData.val().length <= 8" },
+            "nome": { ".validate": "newData.isString() && newData.val().length <= 300" }
           }
         },
         "$parte": {
-          ".write": "auth != null && $parte !== 'acesso' && $parte !== 'info' && root.child('grupos').child($code).child('acesso').child(auth.uid).exists()"
+          ".write": "auth != null && $parte !== 'acesso' && $parte !== 'info' && $parte !== 'convite' && root.child('grupos').child($code).child('acesso').child(auth.uid).exists()"
         }
       }
     }

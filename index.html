@@ -36,7 +36,7 @@
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
-import { getDatabase, ref, set, onValue, push, remove, get, update, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+import { getDatabase, ref, set, onValue, push, remove, get, update, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, signInAnonymously, sendEmailVerification, linkWithCredential, EmailAuthProvider } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 
 const firebaseConfig = {
@@ -189,7 +189,28 @@ function htmlFaixaSemana(tx){
     <div class="sf-leg"><span><i style="background:var(--green)"></i>entrou</span><span><i style="background:var(--red)"></i>saiu</span></div>
   </div>`;
 }
-function gerarCodigo(){ return Math.random().toString(36).substring(2,8).toUpperCase(); }
+// Códigos com sorteio seguro do aparelho (crypto), sem letras que confundem (0/O, 1/I/L).
+const _ALFA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function _sortear(n){
+  const b = new Uint32Array(n); crypto.getRandomValues(b);
+  return Array.from(b, x => _ALFA[x % _ALFA.length]).join('');
+}
+function gerarCodigo(){ return _sortear(10); }   // 31^10 ≈ 800 trilhões de combinações
+function gerarConvite(){ return _sortear(6); }
+// Separa "CODIGO-CONVITE" e confere os caracteres (evita caminhos estranhos no banco).
+function separarCodigo(txt){
+  let t = String(txt||'').trim().replace(/\s+/g,'');
+  const solo = /^solo_/i.test(t);
+  t = t.replace(/^solo_/i,'').toUpperCase();
+  const [cod, conv] = t.split('-');
+  if(!/^[A-Z0-9]{4,20}$/.test(cod||'') || (conv && !/^[A-Z0-9]{4,20}$/.test(conv))) return null;
+  return { code: (solo ? 'solo_' : '') + cod, conv: conv || '' };
+}
+// Código que a pessoa passa para alguém entrar (com o convite, se a conta tiver um).
+function codigoParaEntrar(){
+  const conv = localStorage.getItem('grana_conv') || '';
+  return (grupoCode || localStorage.getItem('grana_code') || '') + (conv ? '-' + conv : '');
+}
 
 // ── CONTAS FIXAS RECORRENTES ────────────────────────────────────────────────
 // Converte "Junho 2026" → índice comparável (ano*12 + mês). -1 se inválido.
@@ -278,7 +299,7 @@ async function gerarFixosRecorrentes(){
       cat:f.cat||'Outros', pago:false, mes:realMes, ts:Date.now()
     };
   }
-  if(Object.keys(novos).length) await update(ref(db,`grupos/${grupoCode}/fixos`), novos);
+  if(Object.keys(novos).length) await update(ref(db,`grupos/${grupoCode}/fixos`), novos).catch(e=>console.warn('fixos do mês', e));
 }
 // PWA costuma ficar dias aberto em segundo plano: ao voltar num mês novo, gera.
 document.addEventListener('visibilitychange', ()=>{
@@ -582,6 +603,16 @@ async function entrarComUsuario(user, local){
   let u = null;
   try{ const s = await get(ref(db,`usuarios/${user.uid}`)); u = s.val(); }catch(e){}
   if(u && u.grupo && u.perfil){
+    // Confere se ainda tem acesso (o perfil pode ter sido removido); se não tem, esquece essa conta.
+    try{ await get(ref(db,`grupos/${u.grupo}/info`)); }
+    catch(e){
+      if(String(e?.code||e?.message||'').toLowerCase().includes('permission')){
+        try{ await remove(ref(db,`usuarios/${user.uid}`)); }catch(_){}
+        limparDadosConta();
+        showToast('Você não tem mais acesso a essa conta. Peça o código novo.','error');
+        return false;
+      }
+    }
     aplicarConta({ code:u.grupo, perfil:u.perfil, nome:u.nome||'Você', modo:u.modo||'grupo' });
     salvarLocal();
     iniciarApp();
@@ -596,10 +627,31 @@ async function entrarComUsuario(user, local){
   return false;
 }
 
+// Pede para entrar numa conta. O banco só aceita 1 tentativa a cada 3 s por login, e cada
+// tentativa vale só para o código (e convite) informados — assim ninguém fica testando códigos.
+async function pedirAcesso(code, perfil, conv){
+  const uid = auth.currentUser.uid;
+  const tent = { ts: serverTimestamp(), cod: code };
+  if(conv) tent.conv = conv;
+  let registrou = false;
+  try{ await set(ref(db,`tentativas/${uid}`), tent); registrou = true; }
+  catch(e){
+    await new Promise(r=>setTimeout(r, 3200));
+    try{ await set(ref(db,`tentativas/${uid}`), tent); registrou = true; }catch(_){}
+  }
+  try{ await set(ref(db,`grupos/${code}/acesso/${uid}`), perfil); }
+  catch(e){ const err = new Error('sem-acesso'); err.muitas = !registrou; throw err; }
+}
+function avisoSemAcesso(e){
+  showToast(e && e.muitas ? 'Muitas tentativas. Espere alguns segundos e tente de novo.' : 'Código não encontrado! Confira o código completo.', 'error');
+}
+
 // Liga o login (uid) à conta. A ordem importa: primeiro o acesso, depois o resto.
 async function vincularConta(code, perfil, nome, modo){
   const user = auth.currentUser;
-  await set(ref(db,`grupos/${code}/acesso/${user.uid}`), perfil);
+  // Já tem acesso? só atualiza. Senão pede (com o convite guardado no aparelho, se houver).
+  try{ await set(ref(db,`grupos/${code}/acesso/${user.uid}`), perfil); }
+  catch(e){ await pedirAcesso(code, perfil, localStorage.getItem('grana_conv') || ''); }
   try{
     await set(ref(db,`usuarios/${user.uid}`), { grupo:code, perfil, nome, modo, email:user.email||'', ts:Date.now() });
   }catch(e){ console.warn('usuarios', e); }
@@ -697,7 +749,11 @@ window.selecionarModo = function(modo){
 
 // Cria uma conta nova (solo ou grupo) com 30 dias de teste grátis.
 async function criarConta(code, modo, nome){
-  await set(ref(db,`grupos/${code}/info`),{modo, criado:Date.now(), plano:'trial', validoAte:Date.now()+TESTE_DIAS*DIA_MS});
+  for(let i=0;;i++){
+    try{ await set(ref(db,`grupos/${code}/info`),{modo, criado:Date.now(), plano:'trial', validoAte:Date.now()+TESTE_DIAS*DIA_MS}); break; }
+    catch(e){ if(i >= 2) throw e; code = (modo==='solo' ? 'solo_' : '') + gerarCodigo(); }   // código já usado: outro
+  }
+  localStorage.removeItem('grana_conv');
   await vincularConta(code, 'p1', nome, modo);
   await set(ref(db,`grupos/${code}/membros/p1`),{nome, cor:'#d4af37', ts:Date.now()});
   enviarBoasVindas();
@@ -727,12 +783,16 @@ window.entrarSolo = async function(){
 // Conta antiga individual: entrar digitando o código.
 window.recuperarSolo = async function(){
   // Códigos individuais começam com "solo_" minúsculo (o resto é maiúsculo)
-  const codigo = document.getElementById('inp-codigo-solo').value.trim().toUpperCase().replace(/^SOLO_/, 'solo_');
-  if(!codigo){ showToast('Digite seu código!','error'); return; }
+  const txt = document.getElementById('inp-codigo-solo').value.trim();
+  if(!txt){ showToast('Digite seu código!','error'); return; }
+  const sep = separarCodigo(txt);
+  if(!sep){ showToast('Código inválido. Confira e tente de novo.','error'); return; }
+  const codigo = sep.code;
   if(!(await garantirLogin())) return;
   const uid = auth.currentUser.uid;
-  try{ await set(ref(db,`grupos/${codigo}/acesso/${uid}`), 'p1'); }
-  catch(e){ showToast('Código não encontrado!','error'); return; }
+  try{ await pedirAcesso(codigo, 'p1', sep.conv); }
+  catch(e){ avisoSemAcesso(e); return; }
+  if(sep.conv) localStorage.setItem('grana_conv', sep.conv); else localStorage.removeItem('grana_conv');
   const info = (await get(ref(db,`grupos/${codigo}/info`))).val();
   const m1 = (await get(ref(db,`grupos/${codigo}/membros/p1`))).val();
   if(!info || info.modo !== 'solo' || !m1){
@@ -759,18 +819,22 @@ window.criarGrupo = async function(){
 
 window.entrarGrupo = async function(){
   const nome   = document.getElementById('inp-nome').value.trim();
-  const codigo = document.getElementById('inp-codigo').value.trim().toUpperCase();
+  const txtCod = document.getElementById('inp-codigo').value.trim();
   // Código de conta individual ("solo_...") vai pelo caminho da conta individual
-  if(/^SOLO_/.test(codigo)){
-    document.getElementById('inp-codigo-solo').value = codigo;
+  if(/^SOLO_/i.test(txtCod)){
+    document.getElementById('inp-codigo-solo').value = txtCod;
     return recuperarSolo();
   }
-  if(!nome||!codigo){ showToast('Preencha nome e código!','error'); return; }
+  if(!nome||!txtCod){ showToast('Preencha nome e código!','error'); return; }
+  const sep = separarCodigo(txtCod);
+  if(!sep){ showToast('Código inválido. Confira e tente de novo.','error'); return; }
+  const codigo = sep.code;
   if(!(await garantirLogin())) return;
   const uid = auth.currentUser.uid;
-  // Primeiro pede acesso (o banco só deixa se o código existir); depois lê os membros.
-  try{ await set(ref(db,`grupos/${codigo}/acesso/${uid}`), '?'); }
-  catch(e){ showToast('Código não encontrado!','error'); return; }
+  // Primeiro pede acesso (o banco só deixa se o código e o convite baterem); depois lê os membros.
+  try{ await pedirAcesso(codigo, '?', sep.conv); }
+  catch(e){ avisoSemAcesso(e); return; }
+  if(sep.conv) localStorage.setItem('grana_conv', sep.conv); else localStorage.removeItem('grana_conv');
   const info = (await get(ref(db,`grupos/${codigo}/info`))).val();
   if(!info){
     remove(ref(db,`grupos/${codigo}/acesso/${uid}`)).catch(()=>{});
@@ -853,7 +917,7 @@ function _gravarCacheAgora(){
   if(!grupoCode || !_dadosFrescos) return;
     try{
       localStorage.setItem(_cacheChave(), JSON.stringify({
-        v:1, ts:Date.now(), membros, info:_info, cofrinho:_cofrinho, cofreMovs:_cofreMovs,
+        v:2, uid: auth.currentUser?.uid || '', ts:Date.now(), membros, info:_info, cofrinho:_cofrinho, cofreMovs:_cofreMovs,
         reservas:_reservas, plano:_plano, fixosRevisado:_fixosRevisado, limitesCat:_limitesCat,
         customCats:_customCats, catMeta:_catMeta,
         dados:{ ganhos:_dados.ganhos, gastos:_dados.gastos, fixos:_dados.fixos, caixa:_dados.caixa }
@@ -865,7 +929,11 @@ window.addEventListener('pagehide', ()=>{ if(_cacheTimer) _gravarCacheAgora(); }
 function lerCacheDados(){
   let c = null;
   try{ c = JSON.parse(localStorage.getItem(_cacheChave())||'null'); }catch(e){}
-  if(!c || c.v!==1) return false;
+  // Só usa a cópia se for deste login, desta versão e com menos de 45 dias; senão descarta.
+  if(!c || c.v!==2 || !c.uid || c.uid !== auth.currentUser?.uid || !(Date.now() - (c.ts||0) < 45*DIA_MS)){
+    if(c) try{ localStorage.removeItem(_cacheChave()); }catch(e){}
+    return false;
+  }
   membros = c.membros||[]; _info = c.info||_info; _cofrinho = c.cofrinho??null; _cofreMovs = c.cofreMovs||[];
   _reservas = c.reservas||{}; _plano = c.plano||{}; _fixosRevisado = c.fixosRevisado||{};
   _limitesCat = c.limitesCat||{}; _customCats = c.customCats||[]; _catMeta = c.catMeta||{};
@@ -875,6 +943,15 @@ function lerCacheDados(){
 }
 function limparCacheDados(){
   try{ Object.keys(localStorage).filter(k=>k.startsWith('grana_cache_')).forEach(k=>localStorage.removeItem(k)); }catch(e){}
+}
+// Sair da conta: apaga do aparelho tudo que é da conta (login salvo, cópia dos dados, metas, avisos vistos).
+// Fica só o que é do aparelho: tema, Simples/Jogo e o convite de instalar.
+const _FICA_NO_APARELHO = ['grana_jogo','grana_instalar_fechado'];
+function limparDadosConta(){
+  // Para de gravar a cópia antes de apagar (senão o "gravar ao fechar a página" escreveria de novo).
+  clearTimeout(_cacheTimer); _cacheTimer = null; _dadosFrescos = false; grupoCode = null;
+  try{ Object.keys(localStorage).filter(k=>k.startsWith('grana_') && !_FICA_NO_APARELHO.includes(k)).forEach(k=>localStorage.removeItem(k)); }catch(e){}
+  try{ sessionStorage.clear(); }catch(e){}
 }
 // Junta várias atualizações seguidas do banco num desenho só da tela.
 let _renderAgendado = false;
@@ -940,11 +1017,19 @@ function escutarDados(){
     // Sem permissão: a conta foi apagada ou o acesso foi tirado no painel.
     console.warn('info', err);
     if(String(err?.code||err?.message||'').toLowerCase().includes('permission')){
-      ['grana_code','grana_perfil','grana_nome','grana_modo','grana_uid'].forEach(k=>localStorage.removeItem(k)); limparCacheDados();
+      const uidSaiu = auth.currentUser?.uid;
+      limparDadosConta();
+      if(uidSaiu) remove(ref(db,`usuarios/${uidSaiu}`)).catch(()=>{});   // não tenta abrir essa conta de novo
       showToast('Essa conta não está mais disponível','error');
       setTimeout(()=>location.reload(), 1800);
     }
   });
+
+  onValue(ref(db,`grupos/${grupoCode}/convite`), snap=>{
+    const c = snap.val();
+    if(c) localStorage.setItem('grana_conv', c); else localStorage.removeItem('grana_conv');
+    const el = document.getElementById('config-codigo'); if(el) el.textContent = codigoParaEntrar();
+  }, ()=>{});
 
   onValue(ref(db,`grupos/${grupoCode}/membros`), snap=>{
     guardarCache();
@@ -1066,9 +1151,15 @@ function renderNavMembros(){
 }
 
 window.removerMembro = async function(id, nome){
-  if(!confirm(`Remover o perfil "${nome}" e todos os dados dele? Essa ação não pode ser desfeita.`)) return;
-  // Remove o membro
-  await remove(ref(db,`grupos/${grupoCode}/membros/${id}`));
+  if(!confirm(`Remover o perfil "${nome}" e todos os dados dele? Essa ação não pode ser desfeita.\n\nO aparelho dessa pessoa perde o acesso e o código de convite da conta muda.`)) return;
+  // Remove o membro, tira o acesso dos aparelhos ligados a ele e troca o convite, tudo junto.
+  const acessos = (await get(ref(db,`grupos/${grupoCode}/acesso`))).val() || {};
+  const novoConv = gerarConvite();
+  const ups = { [`membros/${id}`]: null, convite: novoConv };
+  Object.entries(acessos).forEach(([uid, p])=>{ if(p === id && uid !== auth.currentUser?.uid) ups[`acesso/${uid}`] = null; });
+  try{ await update(ref(db,`grupos/${grupoCode}`), ups); }
+  catch(e){ console.warn(e); showToast('Não deu pra remover. Confira a internet.','error'); return; }
+  localStorage.setItem('grana_conv', novoConv);
   // Remove ganhos, gastos e fixos do membro
   const tipos = ['ganhos','gastos','fixos'];
   for(const t of tipos){
@@ -1078,7 +1169,7 @@ window.removerMembro = async function(id, nome){
       if(v.pid === id) await remove(ref(db,`grupos/${grupoCode}/${t}/${k}`));
     }
   }
-  showToast('Perfil "'+nome+'" removido');
+  showToast('Perfil "'+nome+'" removido. Código novo para convidar: '+codigoParaEntrar());
 }
 
 window.setMembroAtivo = function(id){
@@ -5310,9 +5401,19 @@ window.compartilharCodigoTexto = async function(codigo){
 }
 
 window.compartilharCodigo = function(){
-  const code = localStorage.getItem('grana_code');
+  const code = codigoParaEntrar();
   if(!code) return;
   compartilharCodigoTexto(code);
+}
+// Troca o convite: o código antigo deixa de servir para entrar; quem já está dentro continua normal.
+window.trocarConvite = async function(){
+  if(!confirm('Trocar o código de convite?\n\nO código antigo deixa de servir para alguém entrar. Quem já usa a conta continua normal.')) return;
+  const novo = gerarConvite();
+  try{ await set(ref(db,`grupos/${grupoCode}/convite`), novo); }
+  catch(e){ showToast('Não deu pra trocar. Confira a internet.','error'); return; }
+  localStorage.setItem('grana_conv', novo);
+  document.getElementById('config-codigo').textContent = codigoParaEntrar();
+  showToast('Código novo: '+codigoParaEntrar());
 }
 
 window.desconectar = function(){
@@ -5323,13 +5424,13 @@ window.desconectar = function(){
   sairDoLogin();
 }
 window.sairDoLogin = async function(){
-  ['grana_code','grana_perfil','grana_nome','grana_modo','grana_uid'].forEach(k=>localStorage.removeItem(k)); limparCacheDados();
+  limparDadosConta();
   try{ await signOut(auth); }catch(e){}
   location.reload();
 }
 
 window.abrirConfiguracoes = function(){
-  const code = localStorage.getItem('grana_code') || '';
+  const code = codigoParaEntrar();
   document.getElementById('config-codigo').textContent = code;
   document.getElementById('config-email').textContent = auth.currentUser?.email || 'pelo código (sem e-mail)';
   renderProtecao();
@@ -5396,7 +5497,7 @@ window.fecharConfiguracoes = function(){
   _fecharOverlay('modal-config');
 }
 window.copiarCodigoConfig = async function(){
-  const code = localStorage.getItem('grana_code') || '';
+  const code = codigoParaEntrar();
   try{ await navigator.clipboard.writeText(code); showToast('Código copiado!'); }
   catch(e){ showToast('Código: '+code); }
 }
@@ -7934,8 +8035,9 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 
     <div style="background:var(--surface2);border-radius:12px;padding:14px 16px;margin:16px 0 8px;border:1px solid var(--border)">
       <div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;font-weight:600">Código da conta</div>
-      <div style="font-size:28px;font-weight:800;letter-spacing:4px;color:var(--gold);font-family:'Inter',sans-serif" id="config-codigo"></div>
-      <div style="font-size:11px;color:var(--text3);margin-top:4px">Para chamar outra pessoa para a conta de vocês</div>
+      <div style="font-size:22px;font-weight:800;letter-spacing:1.5px;color:var(--gold);font-family:'Inter',sans-serif;word-break:break-all" id="config-codigo"></div>
+      <div style="font-size:11px;color:var(--text3);margin-top:4px">Para chamar outra pessoa para a conta de vocês. Passe o código inteiro.</div>
+      <button class="btn btn-ghost" style="margin-top:10px;padding:10px;font-size:13px" onclick="trocarConvite()">🔒 Trocar código de convite</button>
       <div style="font-size:12px;color:var(--text2);margin-top:10px">Entrou como: <b id="config-email"></b></div>
     </div>
 
