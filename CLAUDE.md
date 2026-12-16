@@ -122,6 +122,11 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   = desafio ÷ dias de trabalho do mês × dias de trabalho da semana. O cartão do jogo fica logo abaixo do saldo do mês.
 - **Cartão Hoje clicável (15/12/2026)**: na home (Todos, 2+ pessoas) tocar no cartão de uma pessoa abre `modal-pessoa`
   (`abrirEntradasPessoa`) com hoje/mês/nº e as entradas do mês dia a dia. No próprio: corrigir cada valor e fechar/corrigir o dia.
+- **Revisão (15/12/2026)**: saldo da home sem animação de contagem (mostrava valores intermediários); cópia do aparelho
+  gravada ao sair da tela (`_gravarCacheAgora`) e, ao abrir, só trocada quando ganhos, gastos, fixos e caixa chegaram
+  (`_receberDados`). "Pode gastar hoje" virou **Limite planejado**; com saldo do mês negativo ou conta atrasada vira aviso
+  "Segure os gastos". Banner de instalar reserva espaço no fim da rolagem (`--banner-espaco`). "Ver todos (N)" = total do mês.
+  Oferta: ainda `PRECO_ANUAL` = R$ 67,00 por ano e `LINK_MERCADO_PAGO` vazio (botão vai ao WhatsApp) — dono vai confirmar.
 
 ## Backups
 - **backup-antes-do-jogo-2026-12-15** (tag no Git, commit f584c2f): app como estava antes das ideias de jogo/gamificação.
