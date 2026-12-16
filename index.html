@@ -966,6 +966,10 @@ function escutarDados(){
     _lemb = snap.val() || {};
     renderTudoLogo();
   });
+  onValue(ref(db,`grupos/${grupoCode}/rendaJogo`), snap=>{
+    _rendaJogo = snap.val() || {};
+    renderTudoLogo();
+  });
   onValue(ref(db,`grupos/${grupoCode}/jornada`), snap=>{
     _jornada = snap.val() || {};
     _jornadaOk = true;
@@ -2451,12 +2455,15 @@ window.setModoJogo = function(m, quieto){
   try{ localStorage.setItem('grana_jogo', m==='jogo'?'jogo':'simples'); }catch(e){}
   _syncJogoUI(); renderTudo();
   if(!quieto) showToast(m==='jogo' ? '🎮 Modo Jogo ligado!' : '🙂 Modo Simples ligado');
-  if(m==='jogo') soltarConfete();
+  if(m==='jogo'){ soltarConfete(); if(!quieto && !Number(((_rendaJogo||{})[meuPerfil]||{}).renda)) setTimeout(abrirDesafio, 700); }
 };
 window.escolherModo = function(m){
   _fecharOverlay('modal-escolha-jogo');
   setModoJogo(m, m!=='jogo');
-  if(m==='jogo') showToast('🎮 Bem-vindo ao Modo Jogo! Toque no personagem para ver sua jornada');
+  if(m==='jogo'){
+    showToast('🎮 Bem-vindo ao Modo Jogo!');
+    if(!Number(((_rendaJogo||{})[meuPerfil]||{}).renda)) setTimeout(abrirDesafio, 700);
+  }
 };
 let _escolhaPedida = false;
 function pedirEscolhaJogo(){
@@ -2488,33 +2495,87 @@ function soltarConfete(){
   setTimeout(()=>box.remove(), 2600);
 }
 
+// Nível do MÊS (temporada): recomeça todo dia 1. 1000 XP = bater o desafio do mês.
 const NIVEIS = [
   {xp:0,    n:'Aprendiz',        a:''},
-  {xp:100,  n:'Organizado',      a:'🎒'},
-  {xp:250,  n:'Focado',          a:'🧢'},
+  {xp:150,  n:'Organizado',      a:'🎒'},
+  {xp:300,  n:'Focado',          a:'🧢'},
   {xp:500,  n:'Guardião',        a:'🛡️'},
-  {xp:900,  n:'Estrategista',    a:'🎓'},
-  {xp:1500, n:'Mestre da Grana', a:'⚔️'},
-  {xp:2400, n:'Lenda',           a:'👑'},
+  {xp:700,  n:'Estrategista',    a:'🎓'},
+  {xp:900,  n:'Mestre da Grana', a:'⚔️'},
+  {xp:1100, n:'Lenda',           a:'👑'},
 ];
+// Renda de cada pessoa para o jogo: a pessoa diz quanto ganha por mês (rendaJogo/{pid} = {renda, puxar});
+// sem isso, o app estima pela média dos últimos 3 meses (ou pela meta do plano do dia).
+var _rendaJogo = {};
+const PUXAR = [{v:10, n:'Leve'}, {v:15, n:'Médio'}, {v:25, n:'Puxado'}];
+function rendaEstimadaDe(pid){
+  const agora = mesParaIndice(getML()), tot = {};
+  (_dados.ganhos||[]).forEach(g=>{
+    if(g.pid!==pid || _pendingDeletes.has(g._key) || !g.mes) return;
+    const i = mesParaIndice(g.mes); if(i<agora && i>=agora-3) tot[i] = (tot[i]||0) + (Number(g.valor)||0);
+  });
+  const v = Object.values(tot).filter(x=>x>0);
+  if(v.length) return Math.round(v.reduce((a,b)=>a+b,0)/v.length);
+  const p = planoDe(pid);
+  return !p.auto && p.metaEntrada>0 ? Math.round(p.metaEntrada) : 0;
+}
+function desafioDe(pid){
+  const r = (_rendaJogo||{})[pid] || {};
+  const propria = Number(r.renda)>0;
+  const renda = propria ? Number(r.renda) : rendaEstimadaDe(pid);
+  const puxar = PUXAR.some(x=>x.v===Number(r.puxar)) ? Number(r.puxar) : 15;
+  const valor = renda>0 ? Math.ceil(renda*(1+puxar/100)/100)*100 : 0;
+  return { renda, puxar, valor, propria };
+}
 function metaDiaDe(pid){
   const p = planoDe(pid);
   return p.modo==='dia' ? p.metaDia : (p.metaEntrada>0 ? p.metaEntrada / (diasTrabMes(p.dias)||1) : 0);
 }
-// XP: 10 por dia anotado, 20 por dia com a meta batida, 50 por medalha, 15 por parcela paga, 5 por conta paga
+// XP do mês: o que entrou comparado ao desafio (100% = 1000 XP) + 3 por dia anotado + 5 por meta do dia batida
 function xpDe(pid){
-  const meus = arr => (arr||[]).filter(x=>x.pid===pid && !_pendingDeletes.has(x._key));
-  const gan = meus(_dados.ganhos), gas = meus(_dados.gastos), fix = meus(_dados.fixos);
-  const dias = new Set(gan.concat(gas).filter(x=>x.ts).map(x=>_diaKey(new Date(x.ts))));
+  const mes = getML();
+  const meus = arr => (arr||[]).filter(x=>x.pid===pid && x.mes===mes && !_pendingDeletes.has(x._key));
+  const gan = meus(_dados.ganhos), gas = meus(_dados.gastos);
+  const des = desafioDe(pid).valor, entrou = _somaV(gan);
+  const xpRenda = des>0 ? Math.round(entrou/des*1000) : 0;
+  const dias = new Set(gan.concat(gas).filter(x=>x.ts).map(x=>_diaKey(new Date(x.ts)))).size;
   const meta = metaDiaDe(pid); let metaN = 0;
   if(meta>0){
     const pd = {}; gan.forEach(g=>{ if(g.ts){ const k=_diaKey(new Date(g.ts)); pd[k]=(pd[k]||0)+(Number(g.valor)||0); } });
     metaN = Object.values(pd).filter(v=>v>=meta).length;
   }
-  const pagas = fix.filter(f=>f.pago===true);
-  const parc = pagas.filter(f=>f.parc).length;
-  return dias.size*10 + metaN*20 + medalhasDe(pid).size*50 + parc*15 + (pagas.length-parc)*5;
+  return { total: xpRenda + dias*3 + metaN*5, renda:xpRenda, dias, metaN, entrou, des };
 }
+// Quanto falta entrar (R$) para chegar a um XP, contando só a parte da renda
+function faltaReaisPara(x, alvoXp){ return x.des>0 ? Math.max(0, Math.ceil((alvoXp - x.total)/1000*x.des/10)*10) : 0; }
+
+// Janela "Seu desafio do mês"
+let _djPuxar = 15;
+window.abrirDesafio = function(){
+  const d = desafioDe(meuPerfil);
+  _djPuxar = d.puxar;
+  document.getElementById('dj-renda').value = d.renda>0 ? d.renda : '';
+  document.getElementById('dj-est').textContent = rendaEstimadaDe(meuPerfil)>0
+    ? `Pelo que vocês lançaram, a média dos últimos meses é ${fmt(rendaEstimadaDe(meuPerfil))}.` : 'Ainda não tem meses fechados para o app estimar.';
+  _syncDesafio();
+  document.getElementById('modal-desafio').classList.add('show');
+};
+window.fecharDesafio = function(){ _fecharOverlay('modal-desafio'); };
+window.setPuxar = function(v){ _djPuxar = v; _syncDesafio(); };
+window._syncDesafio = function(){
+  const r = Number(document.getElementById('dj-renda').value)||0;
+  document.querySelectorAll('#dj-puxar [data-v]').forEach(b=>b.classList.toggle('ativo', Number(b.dataset.v)===_djPuxar));
+  const v = r>0 ? Math.ceil(r*(1+_djPuxar/100)/100)*100 : 0;
+  document.getElementById('dj-res').innerHTML = v ? `🏁 Seu desafio do mês: <b>${fmt(v)}</b><small>Bater esse valor = chegar ao nível Mestre ⚔️. Passar dele = Lenda 👑.</small>` : 'Digite quanto você ganha por mês, mais ou menos.';
+};
+window.salvarDesafio = async function(){
+  const r = Number(document.getElementById('dj-renda').value)||0;
+  if(r<=0){ showToast('Digite quanto você ganha por mês','error'); return; }
+  try{ await set(ref(db,`grupos/${grupoCode}/rendaJogo/${meuPerfil}`), {renda:Math.round(r), puxar:_djPuxar}); }
+  catch(e){ showToast('Não deu para salvar. Tente de novo.','error'); return; }
+  fecharDesafio(); showToast('🏁 Desafio do mês salvo!'); renderTudo();
+};
 function nivelDe(xp){
   let i = 0; NIVEIS.forEach((n,k)=>{ if(xp>=n.xp) i=k; });
   const prox = NIVEIS[i+1];
@@ -2537,11 +2598,11 @@ function missoesDe(pid){
   const alvoD = Math.max(1, Math.min(5, trab));
   const anot = new Set(gan.concat(gas).filter(x=>entre(x,ini,fim)).map(x=>_diaKey(new Date(x.ts)))).size;
   ms.push({e:'📝', t:`Anote ${alvoD} dias esta semana`, v:Math.min(anot,alvoD), de:alvoD, txt:`${Math.min(anot,alvoD)} de ${alvoD}`, ok:anot>=alvoD});
-  const meta = metaDiaDe(pid);
-  if(meta>0){
-    const pd = {}; gan.filter(g=>entre(g,ini,fim)).forEach(g=>{ const k=_diaKey(new Date(g.ts)); pd[k]=(pd[k]||0)+(Number(g.valor)||0); });
-    const n = Object.values(pd).filter(v=>v>=meta).length, alvo = Math.max(1, Math.min(3, trab));
-    ms.push({e:'🎯', t:`Bata a meta do dia ${alvo} ${alvo>1?'vezes':'vez'}`, v:Math.min(n,alvo), de:alvo, txt:`${Math.min(n,alvo)} de ${alvo}`, ok:n>=alvo});
+  const des = desafioDe(pid).valor;
+  if(des>0 && trab>0){
+    const alvo = Math.ceil(des/(diasTrabMes(diasP)||1)*trab/10)*10;
+    const ent = _somaV(gan.filter(g=>entre(g,ini,fim)));
+    ms.push({e:'💰', t:`Faça ${fmt(alvo)} esta semana`, v:Math.min(ent,alvo), de:alvo, txt:`${fmt(ent)} de ${fmt(alvo)}`, ok:ent>=alvo});
   } else {
     const ent = _somaV(gan.filter(g=>entre(g,ini,fim))), sai = _somaV(gas.filter(g=>entre(g,ini,fim)));
     ms.push({e:'💚', t:'Feche a semana no verde', v:ent>sai&&ent>0?1:0, de:1, txt:`entrou ${fmt(ent)} · saiu ${fmt(sai)}`, ok:ent>sai&&ent>0});
@@ -2581,11 +2642,12 @@ function renderJogoCard(){
   if(!el) return;
   const pid = _alvoJornada();
   if(!modoJogo() || !pid || !ehMesAtualAtivo()){ el.style.display='none'; return; }
-  const sq = sequenciaDe(pid), xp = xpDe(pid), nv = nivelDe(xp), med = medalhasDe(pid).size;
+  const sq = sequenciaDe(pid), x = xpDe(pid), xp = x.total, nv = nivelDe(xp), med = medalhasDe(pid).size;
   const eu = pid===meuPerfil;
+  const mesNome = MESES[new Date().getMonth()].toLowerCase();
   // Subiu de nível? comemora uma vez
   if(eu){
-    const k = 'grana_nivel_'+grupoCode+'_'+pid;
+    const k = 'grana_nivel_'+grupoCode+'_'+pid+'_'+getML();
     try{
       const antes = localStorage.getItem(k);
       if(antes!==null && nv.i > Number(antes)){ setTimeout(()=>{ showToast(`⬆️ Subiu para o nível ${nv.i+1}: ${nv.n.n}!`); soltarConfete(); }, 600); }
@@ -2600,8 +2662,14 @@ function renderJogoCard(){
       <div class="jg-info">
         <div class="jg-nivel">Nível ${nv.i+1} · ${nv.n.n}</div>
         <div class="jg-xpbar"><i style="width:${nv.pct}%"></i></div>
-        <div class="jg-xp">${nv.prox ? `${xp} / ${nv.prox.xp} XP` : `${xp} XP · nível máximo!`}</div>
+        <div class="jg-xp">${nv.prox ? `${xp} / ${nv.prox.xp} XP${x.des>0?` · faltam ~${fmt(faltaReaisPara(x, nv.prox.xp))} de entrada`:''}` : `${xp} XP · Lenda de ${mesNome}! 👑`}</div>
       </div>
+    </div>
+    <div class="jg-des" ${eu?'onclick="abrirDesafio()"':''}>${x.des>0
+      ? `<div class="jg-des-t"><span>🏁 Desafio de ${mesNome}</span><b>${fmt(x.entrou)} de ${fmt(x.des)}</b></div>
+         <div class="jg-des-bar"><i style="width:${Math.min(100,Math.round(x.entrou/x.des*100))}%"></i></div>
+         ${eu?'<small>toque para mudar quanto você ganha</small>':''}`
+      : (eu ? '<div class="jg-des-t"><span>🏁 Toque aqui e diga quanto você ganha por mês para montar seu desafio</span></div>' : '<div class="jg-des-t"><span>🏁 Desafio ainda não definido</span></div>')}
     </div>
     ${eu ? `<div class="jg-fala">${falaDoMascote(pid, sq)}</div>` : ''}
     <div class="jg-stats" onclick="abrirJornada()">
@@ -2782,13 +2850,15 @@ function renderJornada(){
     </div>
     <div class="jn-regra">Anote alguma coisa (entrada ou gasto) em cada dia de trabalho.
       Dia de folga (${folgaTxt}) não quebra. A cada 7 dias seguidos você ganha 🛡️ 1 proteção (até 2), que salva um dia esquecido.</div>
-    ${modoJogo() ? (()=>{ const xp=xpDe(pid), nv=nivelDe(xp), off=[0,48,96,48,0,48,96]; return `
-    <div class="sec-mini" style="margin:16px 0 8px">🗺️ Mapa de níveis · ${xp} XP</div>
+    ${modoJogo() ? (()=>{ const x=xpDe(pid), xp=x.total, nv=nivelDe(xp), off=[0,48,96,48,0,48,96]; return `
+    <div class="sec-mini" style="margin:16px 0 8px">🗺️ Níveis de ${MESES[new Date().getMonth()].toLowerCase()} · ${xp} XP</div>
     <div class="jn-mapa">${NIVEIS.map((n,i)=>`
       <div class="jn-fase${i<nv.i?' ok':i===nv.i?' atual':''}" style="margin-left:${off[i]}px">
-        <b>${i<nv.i?'✓':i+1}</b><span>${i===nv.i?'🐷 ':''}${n.n}${n.a?' '+n.a:''}<small>${n.xp} XP</small></span>
+        <b>${i<nv.i?'✓':i+1}</b><span>${i===nv.i?'🐷 ':''}${n.n}${n.a?' '+n.a:''}<small>${n.xp} XP${x.des>0&&i>0?' · ~'+fmt(Math.round(n.xp/1000*x.des/10)*10):''}</small></span>
       </div>`).join('')}</div>
-    <div class="jn-regra">XP: +10 por dia anotado, +20 por meta do dia batida, +50 por medalha, +15 por parcela paga, +5 por conta paga.</div>`; })() : ''}
+    <div class="jn-regra">O nível é do mês e recomeça todo dia 1. Quase todo o XP vem do que entrou comparado ao seu desafio
+      (bater o desafio = 1000 XP); cada dia anotado dá +3 e cada meta do dia batida +5. Os valores ao lado são só o que precisa entrar.
+      ${pid===meuPerfil?'<a class="jn-link" onclick="fecharJornada();setTimeout(abrirDesafio,260)">Mudar meu desafio ›</a>':''}</div>`; })() : ''}
     <div class="sec-mini" style="margin:16px 0 8px">Medalhas · ${tem.size} de ${MEDALHAS.length}</div>
     <div class="jn-medalhas">${MEDALHAS.map(m=>`
       <div class="jn-med${tem.has(m.id)?' ok':''}">
@@ -6625,6 +6695,16 @@ html[data-theme="light"] .pd-card{box-shadow:0 1px 2px rgba(20,22,39,.04)}
 .jn-fase.atual b{background:#E3C13C;color:#170C2C;box-shadow:0 0 0 4px rgba(227,193,60,.3)}
 .jn-fase.atual span{color:var(--text)}
 .boss-ic.jogo{font-size:26px;animation:jgPula 1.8s ease-in-out infinite}
+.jg-des{margin-top:12px;padding:10px 12px;border-radius:14px;background:rgba(227,193,60,.12);border:1px solid rgba(227,193,60,.35);cursor:pointer}
+.jg-des-t{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:700}
+.jg-des-t b{color:#E3C13C;white-space:nowrap}
+.jg-des-bar{height:8px;border-radius:5px;background:rgba(255,255,255,.14);margin:7px 0 4px;overflow:hidden}
+.jg-des-bar i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#E3C13C,#f6dc6a)}
+.jg-des small{font-size:10.5px;color:rgba(246,244,255,.65)}
+.dj-est{font-size:12px;color:var(--text2);margin:-6px 0 12px}
+.dj-res{margin:14px 0 4px;padding:12px;border-radius:12px;background:var(--gold-bg);border:1px solid var(--gold-border);font-size:14px;color:var(--text)}
+.dj-res small{display:block;font-size:11.5px;color:var(--text2);margin-top:4px}
+.jn-link{display:inline-block;margin-top:6px;color:var(--gold);font-weight:700;cursor:pointer}
 /* Chefões (compras parceladas) */
 .boss{padding:9px 0;border-top:1px solid var(--border)}
 .boss:first-of-type{border-top:none}
@@ -6860,9 +6940,6 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
           <div class="btn-sub">Lançar saída</div>
         </button>
       </div>
-      <!-- JORNADA: sequência e medalhas (abre a tela do jogo) -->
-      <button class="jornada-chip" id="jornada-chip" style="display:none" onclick="abrirJornada()"></button>
-      <div class="jogo-card" id="jogo-card" style="display:none"></div>
 
       <div class="saldo-hero">
         <div class="saldo-label" id="saldo-label">Seu saldo do mês</div>
@@ -6890,6 +6967,10 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
         <div class="hero-barra" id="hero-barra-wrap"><i id="hero-barra"></i></div>
         <div class="hero-barra-t" id="hero-barra-t"></div>
       </div>
+
+      <!-- JORNADA: sequência e medalhas (abre a tela do jogo) -->
+      <button class="jornada-chip" id="jornada-chip" style="display:none" onclick="abrirJornada()"></button>
+      <div class="jogo-card" id="jogo-card" style="display:none"></div>
 
       <!-- HOJE: quem já lançou o dia -->
       <div id="hoje-wrap" style="display:none">
@@ -7590,6 +7671,28 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
     <div class="esc-ops">
       <button class="esc-op" onclick="escolherModo('simples')"><div class="esc-e">🙂</div><b>Simples</b><span>Limpo e direto, só o essencial</span></button>
       <button class="esc-op jogo" onclick="escolherModo('jogo')"><div class="esc-e">🎮</div><b>Jogo</b><span>Personagem, níveis, missões e festa a cada conquista</span></button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-desafio" onclick="if(event.target===this)fecharDesafio()">
+  <div class="modal-card" style="max-width:420px">
+    <div class="modal-handle"></div>
+    <div class="modal-titulo">🏁 Seu desafio do mês</div>
+    <div class="modal-sub">O jogo mede seu nível pelo que você costuma ganhar. Cada pessoa tem o seu.</div>
+    <label class="modal-label">Quanto você ganha por mês, mais ou menos?</label>
+    <input type="number" inputmode="numeric" class="modal-input" id="dj-renda" placeholder="Ex: 7000" oninput="_syncDesafio()"/>
+    <div class="dj-est" id="dj-est"></div>
+    <label class="modal-label">Quanto puxar a mais?</label>
+    <div style="display:flex;gap:8px" id="dj-puxar">
+      <button class="tema-pill" data-v="10" onclick="setPuxar(10)">Leve +10%</button>
+      <button class="tema-pill" data-v="15" onclick="setPuxar(15)">Médio +15%</button>
+      <button class="tema-pill" data-v="25" onclick="setPuxar(25)">Puxado +25%</button>
+    </div>
+    <div class="dj-res" id="dj-res"></div>
+    <div class="modal-actions">
+      <button class="modal-btn modal-btn-cancel" onclick="fecharDesafio()">Agora não</button>
+      <button class="modal-btn" style="background:var(--pri-grad);color:#fff" onclick="salvarDesafio()">Salvar</button>
     </div>
   </div>
 </div>

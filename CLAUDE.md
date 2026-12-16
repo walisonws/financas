@@ -115,6 +115,11 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   com monstros variados. Nada novo no banco além de `jornada/`.
 - **Janelas** (15/12/2026): arrastar para baixo fecha qualquer janela que fecha tocando fora (usa o próprio onclick do fundo).
   Conta fixa: categoria recolhida ("Trocar ▾") e sugerida pelo nome (`catPorPalavra`), igual ao Gastei.
+- **Nível do mês pela renda (15/12/2026)**: o nível do Modo Jogo é da **temporada do mês** (recomeça dia 1). Cada pessoa diz
+  quanto ganha por mês (`rendaJogo/{pid} = {renda, puxar}`, janela `modal-desafio`, `abrirDesafio`); sem isso o app estima pela
+  média dos últimos 3 meses (`rendaEstimadaDe`). Desafio = renda + 10/15/25% (`desafioDe`). XP (`xpDe`) = entrou/desafio × 1000
+  + 3 por dia anotado + 5 por meta do dia batida; níveis em `NIVEIS` (Mestre 900, Lenda 1100). Missão "Faça R$ X esta semana"
+  = desafio ÷ dias de trabalho do mês × dias de trabalho da semana. O cartão do jogo fica logo abaixo do saldo do mês.
 
 ## Backups
 - **backup-antes-do-jogo-2026-12-15** (tag no Git, commit f584c2f): app como estava antes das ideias de jogo/gamificação.
