@@ -1297,6 +1297,10 @@ function escutarDados(){
     _rendaJogo = snap.val() || {};
     renderTudoLogo();
   });
+  onValue(ref(db,`grupos/${grupoCode}/reservasMovs`), snap=>{ // só leitura, para o XP de "guardou na semana"
+    _reservasMovs = snap.val() ? Object.values(snap.val()) : [];
+    if(modoJogo()) renderJornadaChip();
+  });
   onValue(ref(db,`grupos/${grupoCode}/jornada`), snap=>{
     _aoVivo.add('jornada');
     guardarCache();
@@ -1327,6 +1331,7 @@ function escutarDados(){
       ? Object.entries(snap.val()).map(([k,v])=>({...v, _key:k})).sort((a,b)=>(b.ts||0)-(a.ts||0))
       : [];
     if(typeof renderCofrinho === 'function') renderCofrinho();
+    if(modoJogo()) renderJornadaChip(); // XP de "guardou na semana"
   });
   onValue(ref(db,`grupos/${grupoCode}/historico`), snap=>{
     _dados.historico = snap.val()
@@ -2958,16 +2963,18 @@ function soltarConfete(){
   setTimeout(()=>box.remove(), 2600);
 }
 
-// Nível do MÊS (temporada): recomeça todo dia 1. 1000 XP = bater o desafio do mês.
+// Nível do MÊS (temporada): recomeça todo dia 1. O XP vem das ações (ver xpDe), não do valor que entrou.
 const NIVEIS = [
   {xp:0,    n:'Aprendiz',        a:''},
-  {xp:150,  n:'Organizado',      a:'🎒'},
-  {xp:300,  n:'Focado',          a:'🧢'},
-  {xp:500,  n:'Guardião',        a:'🛡️'},
-  {xp:700,  n:'Estrategista',    a:'🎓'},
-  {xp:900,  n:'Mestre da Grana', a:'⚔️'},
-  {xp:1100, n:'Lenda',           a:'👑'},
+  {xp:100,  n:'Organizado',      a:'🎒'},
+  {xp:250,  n:'Focado',          a:'🧢'},
+  {xp:400,  n:'Guardião',        a:'🛡️'},
+  {xp:550,  n:'Estrategista',    a:'🎓'},
+  {xp:750,  n:'Mestre da Grana', a:'⚔️'},
+  {xp:950,  n:'Lenda',           a:'👑'},
 ];
+// Quanto vale cada ação
+const XP_ACAO = { dia:10, meta:10, seq7:20, missao:25, guardou:15, contas:40, desafio:100 };
 // Renda de cada pessoa para o jogo: a pessoa diz quanto ganha por mês (rendaJogo/{pid} = {renda, puxar});
 // sem isso, o app estima pela média dos últimos 3 meses; sem média, o desafio é a meta do plano (sem acréscimo).
 var _rendaJogo = {};
@@ -3010,23 +3017,98 @@ function metaDiaDe(pid){
   const p = planoDe(pid);
   return p.modo==='dia' ? p.metaDia : (p.metaEntrada>0 ? p.metaEntrada / (diasTrabMes(p.dias)||1) : 0);
 }
-// XP do mês: o que entrou comparado ao desafio (100% = 1000 XP) + 3 por dia anotado + 5 por meta do dia batida
-function xpDe(pid){
-  const mes = getML();
-  const meus = arr => (arr||[]).filter(x=>x.pid===pid && x.mes===mes && !_pendingDeletes.has(x._key));
-  const gan = meus(_dados.ganhos), gas = meus(_dados.gastos);
-  const des = desafioDe(pid).valor, entrou = _somaV(gan);
-  const xpRenda = des>0 ? Math.round(entrou/des*1000) : 0;
-  const dias = new Set(gan.concat(gas).filter(x=>x.ts).map(x=>_diaKey(new Date(x.ts)))).size;
-  const meta = metaDiaDe(pid); let metaN = 0;
-  if(meta>0){
-    const pd = {}; gan.forEach(g=>{ if(g.ts){ const k=_diaKey(new Date(g.ts)); pd[k]=(pd[k]||0)+(Number(g.valor)||0); } });
-    metaN = Object.values(pd).filter(v=>v>=meta).length;
-  }
-  return { total: xpRenda + dias*3 + metaN*5, renda:xpRenda, dias, metaN, entrou, des };
+// ── XP do mês: vem das AÇÕES (anotar, meta do dia, sequência, missões, guardar, contas em dia, desafio).
+// O valor em dinheiro dos lançamentos não dá XP. Tudo é calculado na hora; nada novo no banco.
+// Contra trapaça: um lançamento só dá XP (e, no Modo Jogo, só segura o 🔥) se foi feito no próprio dia
+// ou no dia seguinte (criadoEm; os antigos sem esse campo usam o ts) e não é de data futura.
+function _valeXp(x, agora){
+  if(!x || !x.ts) return false;
+  const ts = Number(x.ts); if(!(ts>0) || ts > (agora||Date.now())) return false;
+  const feito = Number(x.criadoEm) || ts;
+  const d0 = new Date(ts); d0.setHours(0,0,0,0);
+  const ate = new Date(d0); ate.setDate(ate.getDate()+2);
+  return feito >= d0.getTime() && feito < ate.getTime();
 }
-// Quanto falta entrar (R$) para chegar a um XP, contando só a parte da renda
-function faltaReaisPara(x, alvoXp){ return x.des>0 ? Math.max(0, Math.ceil((alvoXp - x.total)/1000*x.des/10)*10) : 0; }
+function _inicioSemana(d){ const x = new Date(d); x.setHours(0,0,0,0); x.setDate(x.getDate()-((x.getDay()+6)%7)); return x; }
+// Segundas das semanas que têm algum dia neste mês, até a semana de hoje
+function _semanasDoMes(){
+  const h = new Date(), out = [];
+  for(const s=_inicioSemana(new Date(h.getFullYear(),h.getMonth(),1)); s<=h; s.setDate(s.getDate()+7)) out.push(new Date(s));
+  return out;
+}
+// Histórico da reserva/espécie (grupos/{code}/reservasMovs), só leitura para o jogo
+var _reservasMovs = [];
+// Quanto a pessoa guardou de verdade entre a e b (guardou − tirou), somando reserva, espécie e cofrinho
+function _guardouLiquido(pid, a, b){
+  let s = 0;
+  (_reservasMovs||[]).forEach(m=>{ if(m && m.pid===pid && m.ts>=a && m.ts<b) s += Number(m.valor)||0; });
+  (_cofreMovs||[]).forEach(m=>{
+    if(!m || m.pid!==pid || !(m.ts>=a && m.ts<b)) return;
+    if(m.tipo==='guardar') s += Number(m.valor)||0; else if(m.tipo==='tirar') s -= Number(m.valor)||0;
+  });
+  return s;
+}
+// O que o XP de uma pessoa precisa, calculado uma vez
+function _baseJogo(pid){
+  const agora = Date.now();
+  const meus = arr => (arr||[]).filter(x=>x.pid===pid && !_pendingDeletes.has(x._key));
+  const gan = meus(_dados.ganhos), gas = meus(_dados.gastos);
+  const dias = planoDe(pid).dias || DIAS_PADRAO;
+  const anot = new Set(), comGasto = new Set(), entrouDia = {};
+  gan.forEach(g=>{ if(!_valeXp(g,agora)) return; const k=_diaKey(new Date(g.ts)); anot.add(k); entrouDia[k]=(entrouDia[k]||0)+(Number(g.valor)||0); });
+  gas.forEach(g=>{ if(!_valeXp(g,agora)) return; const k=_diaKey(new Date(g.ts)); anot.add(k); comGasto.add(k); });
+  // Meta do dia (a mesma do mascote). Se for menos da metade do que a pessoa costuma fazer por dia, não vale XP.
+  const meta = metaDiaDe(pid);
+  const costuma = rendaEstimadaDe(pid) / (diasTrabMes(dias)||1);
+  const metaVale = meta>0 && !(costuma>0 && meta < costuma/2);
+  const metaBatida = d => metaVale && dias.includes(d.getDay()) && (entrouDia[_diaKey(d)]||0) >= meta - 0.005;
+  return { agora, gan, gas, dias, anot, comGasto, entrouDia, meta, metaVale, metaBatida, seq: sequenciaDe(pid, true) };
+}
+function xpDe(pid){
+  const b = _baseJogo(pid);
+  const h = new Date(), hoje0 = new Date(h); hoje0.setHours(0,0,0,0);
+  const ini = new Date(h.getFullYear(), h.getMonth(), 1);
+  let nDias = 0, nMeta = 0;
+  for(const d=new Date(ini); d<=hoje0; d.setDate(d.getDate()+1)){
+    if(b.anot.has(_diaKey(d))) nDias++;
+    if(b.metaBatida(d)) nMeta++;
+  }
+  const nSeq7 = b.seq.seteEm.filter(t=>t>=ini.getTime()).length;
+  let nMis = 0, nGuardou = 0, semana = null;
+  _semanasDoMes().forEach(s=>{
+    const fim = new Date(s); fim.setDate(fim.getDate()+7);
+    const ms = missoesDe(pid, s, b);
+    nMis += Math.min(3, ms.filter(m=>m.xp).length);
+    const guardou = _guardouLiquido(pid, s.getTime(), fim.getTime()) > 0.004;
+    if(guardou) nGuardou++;
+    if(b.agora < fim.getTime()) semana = { missoes:ms, guardou };
+  });
+  const mes = getML(), diaHj = h.getDate();
+  // Contas em dia: só para quem tem pelo menos 1 conta fixa no mês (sem as pausadas) e nenhuma atrasada agora
+  const contasMes = (_dados.fixos||[]).filter(f=>f.pid===pid && f.mes===mes && !_pendingDeletes.has(f._key) && !fixoPausado(f));
+  const atrasadas = contasMes.filter(f=>!f.pago && f.dia && Number(f.dia) < diaHj).length;
+  const des = desafioDe(pid).valor;
+  const entrou = _somaV(b.gan.filter(g=>g.mes===mes && !(Number(g.ts) > b.agora)));
+  const bateu = des>0 && entrou >= des;
+  const partes = { dias:nDias*XP_ACAO.dia, meta:nMeta*XP_ACAO.meta, seq7:nSeq7*XP_ACAO.seq7, missoes:nMis*XP_ACAO.missao,
+    guardou:nGuardou*XP_ACAO.guardou, contas:(contasMes.length && !atrasadas)?XP_ACAO.contas:0, desafio:bateu?XP_ACAO.desafio:0 };
+  const kHoje = _diaKey(hoje0);
+  return {
+    total: Object.values(partes).reduce((a,v)=>a+v,0), partes,
+    n: { dias:nDias, meta:nMeta, seq7:nSeq7, missoes:nMis, guardou:nGuardou },
+    atrasadas, nContas:contasMes.length, entrou, des, bateu, seq: b.seq,
+    semana: semana || { missoes:missoesDe(pid, null, b), guardou:false },
+    hoje: { anotado:b.anot.has(kHoje), trabalhaHoje:b.dias.includes(h.getDay()), meta:b.meta, metaVale:b.metaVale,
+            entrou:b.entrouDia[kHoje]||0, metaBatida:b.metaBatida(hoje0) },
+  };
+}
+// XP que a pessoa ganha ao lançar agora uma entrada de hoje (para o aviso "Dia fechado!")
+function xpAoFecharDia(pid, val){
+  const hj = xpDe(pid).hoje; let g = 0;
+  if(!hj.anotado) g += XP_ACAO.dia;
+  if(hj.trabalhaHoje && hj.metaVale && !hj.metaBatida && hj.entrou + (Number(val)||0) >= hj.meta - 0.005) g += XP_ACAO.meta;
+  return g;
+}
 
 // Janela "Seu desafio do mês"
 let _djPuxar = 15;
@@ -3049,7 +3131,7 @@ window._syncDesafio = function(){
   const r = Number(document.getElementById('dj-renda').value)||0;
   document.querySelectorAll('#dj-puxar [data-v]').forEach(b=>b.classList.toggle('ativo', Number(b.dataset.v)===_djPuxar));
   const v = r>0 ? Math.ceil(r*(1+_djPuxar/100)/100)*100 : 0;
-  document.getElementById('dj-res').innerHTML = v ? `🏁 Seu desafio do mês: <b>${fmt(v)}</b><small>Bater esse valor = chegar ao nível Mestre ⚔️. Passar dele = Lenda 👑.</small>` : 'Digite quanto você ganha por mês, mais ou menos.';
+  document.getElementById('dj-res').innerHTML = v ? `🏁 Seu desafio do mês: <b>${fmt(v)}</b><small>Bater esse valor no mês = +${XP_ACAO.desafio} XP (uma vez por mês).</small>` : 'Digite quanto você ganha por mês, mais ou menos.';
 };
 window.salvarDesafio = async function(){
   const r = Number(document.getElementById('dj-renda').value)||0;
@@ -3064,74 +3146,103 @@ function nivelDe(xp){
   return { i, n:NIVEIS[i], prox, pct: prox ? Math.round((xp-NIVEIS[i].xp)/(prox.xp-NIVEIS[i].xp)*100) : 100 };
 }
 
-// Missões da semana (segunda a domingo), tiradas dos lançamentos
-function missoesDe(pid){
+// Missões de uma semana (segunda a domingo), tiradas dos lançamentos. ini = segunda; sem ini = semana de hoje.
+// ok = cumprida agora; xp = já vale +25 (as de "segurar o gasto" e "semana no verde" só quando a semana acaba).
+function missoesDe(pid, ini, b){
+  b = b || _baseJogo(pid);
   const hoje = new Date(); hoje.setHours(0,0,0,0);
-  const ini = new Date(hoje); ini.setDate(ini.getDate()-((ini.getDay()+6)%7));
+  ini = ini ? new Date(ini) : _inicioSemana(hoje);
   const fim = new Date(ini); fim.setDate(fim.getDate()+7);
+  const acabou = b.agora >= fim.getTime();
   const iniAnt = new Date(ini); iniAnt.setDate(iniAnt.getDate()-7);
   const ini4 = new Date(ini); ini4.setDate(ini4.getDate()-28);
-  const entre = (x,a,b) => x.ts>=a.getTime() && x.ts<b.getTime();
-  const meus = arr => (arr||[]).filter(x=>x.pid===pid && x.ts && !_pendingDeletes.has(x._key));
-  const gan = meus(_dados.ganhos), gas = meus(_dados.gastos);
-  const diasP = planoDe(pid).dias || DIAS_PADRAO;
-  let trab = 0; for(let i=0;i<7;i++){ const d=new Date(ini); d.setDate(d.getDate()+i); if(diasP.includes(d.getDay())) trab++; }
+  const entre = (x,a,c) => x.ts>=a.getTime() && x.ts<c.getTime() && x.ts<=b.agora;
+  const diasSem = []; for(let i=0;i<7;i++){ const d=new Date(ini); d.setDate(d.getDate()+i); diasSem.push(d); }
+  const ateHoje = diasSem.filter(d=>d<=hoje);
+  const trab = diasSem.filter(d=>b.dias.includes(d.getDay())).length;
+  // "Gastar menos" e "semana no verde" só valem se a pessoa anotou gastos em pelo menos 3 dias da semana
+  const nGastos = ateHoje.filter(d=>b.comGasto.has(_diaKey(d))).length;
+  const avisoGastos = nGastos<3 ? ` · gastos anotados em ${nGastos} de 3 dias` : '';
   const ms = [];
+  // 1. Anotar X dias
   const alvoD = Math.max(1, Math.min(5, trab));
-  const anot = new Set(gan.concat(gas).filter(x=>entre(x,ini,fim)).map(x=>_diaKey(new Date(x.ts)))).size;
-  ms.push({e:'📝', t:`Anote ${alvoD} dias esta semana`, v:Math.min(anot,alvoD), de:alvoD, txt:`${Math.min(anot,alvoD)} de ${alvoD}`, ok:anot>=alvoD});
-  const des = desafioDe(pid).valor;
-  if(des>0 && trab>0){
-    const alvo = Math.ceil(des/(diasTrabMes(diasP)||1)*trab/10)*10;
-    const ent = _somaV(gan.filter(g=>entre(g,ini,fim)));
-    ms.push({e:'💰', t:`Faça ${fmt(alvo)} esta semana`, v:Math.min(ent,alvo), de:alvo, txt:`${fmt(ent)} de ${fmt(alvo)}`, ok:ent>=alvo});
+  const anot = ateHoje.filter(d=>b.anot.has(_diaKey(d))).length;
+  ms.push({e:'📝', t:`Anote ${alvoD} dias esta semana`, v:Math.min(anot,alvoD), de:alvoD, txt:`${Math.min(anot,alvoD)} de ${alvoD}`, ok:anot>=alvoD, xp:anot>=alvoD});
+  // 2. Bater a meta do dia em 3 dias. Quem não tem meta: fechar a semana no verde, anotando os gastos.
+  if(b.meta>0){
+    const alvoM = Math.max(1, Math.min(3, trab));
+    const n = ateHoje.filter(b.metaBatida).length;
+    ms.push({e:'🎯', t:`Bata a meta do dia em ${alvoM} ${alvoM===1?'dia':'dias'}`, v:Math.min(n,alvoM), de:alvoM,
+      txt: b.metaVale ? `${Math.min(n,alvoM)} de ${alvoM}` : 'sua meta do dia está baixa demais para valer XP', ok:n>=alvoM, xp:n>=alvoM});
   } else {
-    const ent = _somaV(gan.filter(g=>entre(g,ini,fim))), sai = _somaV(gas.filter(g=>entre(g,ini,fim)));
-    ms.push({e:'💚', t:'Feche a semana no verde', v:ent>sai&&ent>0?1:0, de:1, txt:`entrou ${fmt(ent)} · saiu ${fmt(sai)}`, ok:ent>sai&&ent>0});
+    const ent = _somaV(b.gan.filter(g=>entre(g,ini,fim))), sai = _somaV(b.gas.filter(g=>entre(g,ini,fim)));
+    const ok = ent>sai && ent>0 && nGastos>=3;
+    ms.push({e:'💚', t:'Feche a semana no verde, anotando os gastos', v:ok?1:0, de:1,
+      txt:`entrou ${fmt(ent)} · saiu ${fmt(sai)}${avisoGastos}`, ok, xp:ok&&acabou, fimSemana:!acabou});
   }
-  // Segurar o gastinho que mais se repete nas últimas 4 semanas
+  // 3. Segurar o gastinho que mais se repete nas 4 semanas antes. Se não houver: chegar a X dias seguidos.
   const grupos = {};
-  gas.filter(g=>g.cat!=='Trabalho' && entre(g,ini4,ini)).forEach(g=>{
+  b.gas.filter(g=>g.cat!=='Trabalho' && entre(g,ini4,ini)).forEach(g=>{
     const k = normalizarTxt(g.nome).trim(); if(!k) return;
     (grupos[k] = grupos[k] || {nome:g.nome, n:0, total:0, ant:0}).n++;
     grupos[k].total = _redV(grupos[k].total, g);
     if(entre(g,iniAnt,ini)) grupos[k].ant += Number(g.valor)||0;
   });
-  const top = Object.entries(grupos).filter(([k,g])=>g.n>=3).sort((a,b)=>b[1].total-a[1].total)[0];
+  const top = Object.entries(grupos).filter(([k,g])=>g.n>=3).sort((a,c)=>c[1].total-a[1].total)[0];
   if(top){
     const [k,g] = top;
     const base = g.ant>0 ? g.ant : g.total/4;
     const lim = Math.max(10, Math.round(base*0.7/5)*5);
-    const agora = _somaV(gas.filter(x=>entre(x,ini,fim) && normalizarTxt(x.nome).trim()===k));
-    ms.push({e:'🍞', t:`Gaste no máximo ${fmt(lim)} com ${g.nome}`, v:Math.min(agora,lim), de:lim, txt:`${fmt(agora)} de ${fmt(lim)}`, ok:agora<=lim, limite:true, passou:agora>lim});
+    const gastou = _somaV(b.gas.filter(x=>entre(x,ini,fim) && normalizarTxt(x.nome).trim()===k));
+    const ok = gastou<=lim && nGastos>=3;
+    ms.push({e:'🍞', t:`Gaste no máximo ${fmt(lim)} com ${g.nome}`, v:Math.min(gastou,lim), de:lim,
+      txt:`${fmt(gastou)} de ${fmt(lim)}${avisoGastos}`, ok, xp:ok&&acabou, limite:true, passou:gastou>lim, fimSemana:!acabou});
   } else {
-    const sq = sequenciaDe(pid), alvo = sq.atual + 5;
-    ms.push({e:'🔥', t:`Chegue a ${alvo} dias seguidos`, v:sq.atual, de:alvo, txt:`${sq.atual} de ${alvo}`, ok:false});
+    const antes = new Date(ini); antes.setDate(antes.getDate()-1);
+    const alvo = (b.seq.porDia[_diaKey(antes)]||0) + alvoD;
+    const melhor = Math.max(0, ...ateHoje.map(d=>b.seq.porDia[_diaKey(d)]||0));
+    ms.push({e:'🔥', t:`Chegue a ${alvo} dias seguidos`, v:Math.min(melhor,alvo), de:alvo, txt:`${melhor} de ${alvo}`, ok:melhor>=alvo, xp:melhor>=alvo});
   }
   return ms;
 }
 
-function falaDoMascote(pid, sq){
-  const c = calcDia(pid);
-  if(!c.trabalhaHoje && !sq.hojeFeito) return 'Hoje é folga. Descansa que o seu 🔥 fica guardado.';
-  if(!sq.hojeFeito) return sq.atual>0 ? `Bora anotar o dia de hoje? Seu 🔥 de ${sq.atual} ${sq.atual===1?'dia':'dias'} conta com você!` : 'Anote o primeiro lançamento de hoje e ganhe +10 XP!';
-  if(c.metaHoje>0 && c.entrouHoje>=c.metaHoje) return 'Meta de hoje batida! +20 XP 🎯 Você está voando!';
-  if(c.metaHoje>0 && c.entrouHoje>0) return `Dia anotado, +10 XP! Faltam ${fmt(c.metaHoje-c.entrouHoje)} para a meta de hoje.`;
-  return 'Dia anotado, +10 XP! Volte amanhã para manter o 🔥.';
+// O mascote usa a mesma meta e as mesmas regras do XP
+function falaDoMascote(pid, sq, x){
+  const hj = (x || xpDe(pid)).hoje;
+  const metaConta = hj.trabalhaHoje && hj.metaVale;
+  if(!hj.trabalhaHoje && !hj.anotado) return `Hoje é folga. Descansa que o seu 🔥 fica guardado. Se anotar algo, +${XP_ACAO.dia} XP.`;
+  if(!hj.anotado) return sq.atual>0 ? `Bora anotar o dia de hoje (+${XP_ACAO.dia} XP)? Seu 🔥 de ${sq.atual} ${sq.atual===1?'dia':'dias'} conta com você!` : `Anote o primeiro lançamento de hoje e ganhe +${XP_ACAO.dia} XP!`;
+  if(metaConta && hj.metaBatida) return `Meta de hoje batida! +${XP_ACAO.dia+XP_ACAO.meta} XP hoje 🎯 Você está voando!`;
+  if(metaConta && hj.entrou>0) return `Dia anotado, +${XP_ACAO.dia} XP! Faltam ${fmt(hj.meta-hj.entrou)} para a meta de hoje (+${XP_ACAO.meta} XP).`;
+  if(metaConta) return `Dia anotado, +${XP_ACAO.dia} XP! Lance o que entrou: a meta de hoje (${fmt(hj.meta)}) vale +${XP_ACAO.meta} XP.`;
+  return `Dia anotado, +${XP_ACAO.dia} XP! Volte amanhã para manter o 🔥.`;
+}
+// O que dá para fazer agora para ganhar XP (até 3)
+function _oQueFazer(x){
+  const f = [], hj = x.hoje;
+  if(!hj.anotado) f.push(`📝 Anote hoje <b>+${XP_ACAO.dia}</b>`);
+  if(hj.trabalhaHoje && hj.metaVale && !hj.metaBatida) f.push(`🎯 Bata a meta <b>+${XP_ACAO.meta}</b>`);
+  if(x.atrasadas) f.push(`✅ Pague ${x.atrasadas===1?'a conta atrasada':'as contas atrasadas'} <b>+${XP_ACAO.contas}</b>`);
+  if(!x.semana.guardou) f.push(`🐷 Guarde algo esta semana <b>+${XP_ACAO.guardou}</b>`);
+  if(f.length<3 && x.seq.atual>0){ const n = 7 - (x.seq.atual % 7); f.push(`🔥 Mais ${n} ${n===1?'dia':'dias'} seguidos <b>+${XP_ACAO.seq7}</b>`); }
+  if(f.length<3 && x.semana.missoes.some(m=>!m.xp && !m.fimSemana)) f.push(`⚔️ Cumpra uma missão <b>+${XP_ACAO.missao}</b>`);
+  if(f.length<3 && x.des>0 && !x.bateu) f.push(`🏁 Bata o desafio do mês <b>+${XP_ACAO.desafio}</b>`);
+  return f.slice(0,3);
 }
 function renderJogoCard(){
   const el = document.getElementById('jogo-card');
   if(!el) return;
   const pid = _alvoJornada();
   if(!modoJogo() || !pid || !ehMesAtualAtivo()){ el.style.display='none'; return; }
-  const sq = sequenciaDe(pid), x = xpDe(pid), xp = x.total, nv = nivelDe(xp), med = medalhasDe(pid).size;
+  const x = xpDe(pid), sq = x.seq, xp = x.total, nv = nivelDe(xp), med = medalhasDe(pid).size;
   const eu = pid===meuPerfil;
   const mesNome = MESES[new Date().getMonth()].toLowerCase();
-  // Subiu de nível? comemora uma vez. Só confere com tudo vindo do banco (a cópia do aparelho ou um
-  // pedaço faltando dão outro nível por um instante e a comemoração repetia a cada abertura).
-  // Guarda o maior nível do mês: se o XP cair e voltar, não comemora o mesmo nível de novo.
+  // Subiu de nível? Comemora uma vez: guarda no aparelho o maior nível já comemorado no mês
+  // (se o XP cair e subir de novo, não repete). Só confere com tudo vindo do banco (a cópia do aparelho
+  // ou um pedaço faltando dão outro nível por um instante e a comemoração repetia a cada abertura).
+  // Chave nova (nivelmax): na 1ª abertura com o XP novo só anota o nível, sem comemorar por causa da conta nova.
   if(eu && _prontoParaComemorar()){
-    const k = 'grana_nivel_'+grupoCode+'_'+pid+'_'+getML();
+    const k = 'grana_nivelmax_'+grupoCode+'_'+pid+'_'+getML();
     try{
       const antes = localStorage.getItem(k);
       if(antes===null || nv.i > Number(antes)){
@@ -3140,37 +3251,39 @@ function renderJogoCard(){
       }
     }catch(e){}
   }
-  const ms = missoesDe(pid);
-  const feitas = ms.filter(m=>m.ok && !m.limite).length;
+  const ms = x.semana.missoes;
+  const feitas = ms.filter(m=>m.xp).length;
+  const faz = eu ? _oQueFazer(x) : [];
   el.innerHTML = `
     <div class="jg-top" onclick="abrirJornada()">
       <div class="jg-masc"><span class="jg-pig">🐷</span>${nv.n.a?`<span class="jg-acc">${nv.n.a}</span>`:''}</div>
       <div class="jg-info">
         <div class="jg-nivel">Nível ${nv.i+1} · ${nv.n.n}</div>
         <div class="jg-xpbar"><i style="width:${nv.pct}%"></i></div>
-        <div class="jg-xp">${nv.prox ? `${xp} / ${nv.prox.xp} XP${x.des>0?` · faltam ~${fmt(faltaReaisPara(x, nv.prox.xp))} de entrada`:''}` : `${xp} XP · Lenda de ${mesNome}! 👑`}</div>
+        <div class="jg-xp">${nv.prox ? `${xp} / ${nv.prox.xp} XP · faltam ${nv.prox.xp-xp} XP` : `${xp} XP · Lenda de ${mesNome}! 👑`}</div>
       </div>
     </div>
+    ${eu ? `<div class="jg-faz">${faz.length ? faz.map(f=>`<span>${f}</span>`).join('') : '<span>🎉 Tudo feito por hoje!</span>'}</div>` : ''}
     <div class="jg-des" ${eu?'onclick="abrirDesafio()"':''}>${x.des>0
       ? `<div class="jg-des-t"><span>🏁 Desafio de ${mesNome}</span><b>${fmt(x.entrou)} de ${fmt(x.des)}</b></div>
          <div class="jg-des-bar"><i style="width:${Math.min(100,Math.round(x.entrou/x.des*100))}%"></i></div>
-         ${eu?'<small>toque para mudar quanto você ganha</small>':''}`
+         <small>${x.bateu?'✓ batido: ':'bater = '}+${XP_ACAO.desafio} XP${eu?' · toque para mudar quanto você ganha':''}</small>`
       : (eu ? '<div class="jg-des-t"><span>🏁 Toque aqui e diga quanto você ganha por mês para montar seu desafio</span></div>' : '<div class="jg-des-t"><span>🏁 Desafio ainda não definido</span></div>')}
     </div>
-    ${eu ? `<div class="jg-fala">${falaDoMascote(pid, sq)}</div>` : ''}
+    ${eu ? `<div class="jg-fala">${falaDoMascote(pid, sq, x)}</div>` : ''}
     <div class="jg-stats" onclick="abrirJornada()">
       <span><b>🔥 ${sq.atual}</b>${sq.atual===1?'dia':'dias'}</span>
       <span><b>🛡️ ${sq.protecao}</b>proteção</span>
       <span><b>🏅 ${med}</b>medalhas</span>
     </div>
-    <div class="jg-mis-h"><span>⚔️ Missões da semana</span><small>${feitas} de ${ms.filter(m=>!m.limite).length} feitas</small></div>
+    <div class="jg-mis-h"><span>⚔️ Missões da semana</span><small>${feitas} de ${ms.length} feitas · +${XP_ACAO.missao} XP cada</small></div>
     ${ms.map(m=>`
       <div class="jg-mis${m.ok?' ok':''}${m.passou?' passou':''}">
-        <div class="jg-mis-e">${m.ok&&!m.limite?'✅':m.e}</div>
+        <div class="jg-mis-e">${m.xp?'✅':m.e}</div>
         <div class="jg-mis-c">
           <div class="jg-mis-t">${esc(m.t)}</div>
           <div class="jg-mis-bar"><i style="width:${Math.max(3,Math.round(m.v/(m.de||1)*100))}%"></i></div>
-          <div class="jg-mis-s">${m.txt}${m.limite?(m.passou?' · passou do limite 😬':' · segurando 💪'):''}</div>
+          <div class="jg-mis-s">${m.txt}${m.fimSemana?(m.passou?' · passou do limite 😬':(m.ok?' · vale quando a semana acabar 💪':'')):''}</div>
         </div>
       </div>`).join('')}`;
   el.style.display = '';
@@ -3181,31 +3294,35 @@ function renderJogoCard(){
 // (grupos/{code}/jornada/{pid}/{id} = ts) para não sumirem se um número cair depois.
 var _jornada = {}, _jornadaOk = false;
 function _diaKey(d){ return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); }
-function sequenciaDe(pid){
+// estrito (Modo Jogo e XP): lançamento atrasado (feito 2+ dias depois) ou de data futura não segura o 🔥.
+function sequenciaDe(pid, estrito){
+  if(estrito===undefined) estrito = modoJogo();
   const dias = planoDe(pid).dias || DIAS_PADRAO;
-  const anot = new Set(); let primeiro = Infinity;
+  const anot = new Set(); let primeiro = Infinity; const agora = Date.now();
   (_dados.ganhos||[]).concat(_dados.gastos||[]).forEach(x=>{
     if(x.pid!==pid || !x.ts || _pendingDeletes.has(x._key)) return;
+    if(estrito && !_valeXp(x, agora)) return;
     anot.add(_diaKey(new Date(x.ts))); if(x.ts < primeiro) primeiro = x.ts;
   });
   const hoje = new Date(); hoje.setHours(0,0,0,0);
-  const vazio = { atual:0, recorde:0, protecao:0, hojeFeito:false, semana:[] };
+  const vazio = { atual:0, recorde:0, protecao:0, hojeFeito:false, semana:[], seteEm:[], porDia:{} };
   if(primeiro===Infinity) return vazio;
   let d = new Date(primeiro); d.setHours(0,0,0,0);
   const limite = new Date(hoje); limite.setDate(limite.getDate()-400);
   if(d < limite) d = limite;
-  let atual=0, recorde=0, prot=0; const marcas = {};
+  let atual=0, recorde=0, prot=0; const marcas = {}, porDia = {}, seteEm = []; // seteEm: dias em que completou 7, 14, 21...
   for(; d<=hoje; d.setDate(d.getDate()+1)){
     const k = _diaKey(d), eHoje = d.getTime()===hoje.getTime();
-    if(anot.has(k)){ atual++; if(atual%7===0) prot=Math.min(2,prot+1); recorde=Math.max(recorde,atual); marcas[k]='feito'; }
+    if(anot.has(k)){ atual++; if(atual%7===0){ prot=Math.min(2,prot+1); seteEm.push(d.getTime()); } recorde=Math.max(recorde,atual); marcas[k]='feito'; }
     else if(eHoje) marcas[k]='hoje';
     else if(!dias.includes(d.getDay())) marcas[k]='folga';
     else if(prot>0 && atual>0){ prot--; marcas[k]='salvo'; }
     else { atual=0; marcas[k]='perdeu'; }
+    porDia[k] = atual;
   }
   const semana = [];
   for(let i=6;i>=0;i--){ const x=new Date(hoje); x.setDate(x.getDate()-i); semana.push({d:x, st:marcas[_diaKey(x)]||(dias.includes(x.getDay())?'perdeu':'folga')}); }
-  return { atual, recorde, protecao:prot, hojeFeito:anot.has(_diaKey(hoje)), semana };
+  return { atual, recorde, protecao:prot, hojeFeito:anot.has(_diaKey(hoje)), semana, seteEm, porDia };
 }
 
 const MEDALHAS = [
@@ -3248,7 +3365,9 @@ function medalhasCalculadas(pid){
   // Meses que já acabaram
   const agora = mesParaIndice(getML());
   const mesesPassados = [...new Set(gan.map(g=>g.mes).filter(m=>m && mesParaIndice(m) < agora))];
-  const verdes = mesesPassados.filter(m=>{ const r = resumoDoMes(m,[pid]); return r.totalGanho > 0 && r.totalGanho > r.totalGasto; }).length;
+  // Só vale se anotou gastos em pelo menos 8 dias daquele mês (sem anotar gastos, qualquer mês fica "no verde")
+  const diasComGasto = m => new Set(gas.filter(g=>g.mes===m && g.ts).map(g=>_diaKey(new Date(g.ts)))).size;
+  const verdes = mesesPassados.filter(m=>{ const r = resumoDoMes(m,[pid]); return r.totalGanho > 0 && r.totalGanho > r.totalGasto && diasComGasto(m)>=8; }).length;
   if(verdes>=1) ok.add('verde');
   if(verdes>=3) ok.add('verde3');
   const fixMes = {};
@@ -3344,10 +3463,22 @@ function renderJornada(){
     <div class="sec-mini" style="margin:16px 0 8px">🗺️ Níveis de ${MESES[new Date().getMonth()].toLowerCase()} · ${xp} XP</div>
     <div class="jn-mapa">${NIVEIS.map((n,i)=>`
       <div class="jn-fase${i<nv.i?' ok':i===nv.i?' atual':''}" style="margin-left:${off[i]}px">
-        <b>${i<nv.i?'✓':i+1}</b><span>${i===nv.i?'🐷 ':''}${n.n}${n.a?' '+n.a:''}<small>${n.xp} XP${x.des>0&&i>0?' · ~'+fmt(Math.round(n.xp/1000*x.des/10)*10):''}</small></span>
+        <b>${i<nv.i?'✓':i+1}</b><span>${i===nv.i?'🐷 ':''}${n.n}${n.a?' '+n.a:''}<small>${n.xp} XP</small></span>
       </div>`).join('')}</div>
-    <div class="jn-regra">O nível é do mês e recomeça todo dia 1. Quase todo o XP vem do que entrou comparado ao seu desafio
-      (bater o desafio = 1000 XP); cada dia anotado dá +3 e cada meta do dia batida +5. Os valores ao lado são só o que precisa entrar.
+    <div class="sec-mini" style="margin:16px 0 8px">⭐ De onde veio o XP de ${MESES[new Date().getMonth()].toLowerCase()}</div>
+    <div class="jn-xp">${[
+      ['📝', 'Dias anotados', x.n.dias, x.partes.dias],
+      ['🎯', 'Metas do dia batidas', x.n.meta, x.partes.meta],
+      ['🔥', 'A cada 7 dias seguidos', x.n.seq7, x.partes.seq7],
+      ['⚔️', 'Missões cumpridas', x.n.missoes, x.partes.missoes],
+      ['🐷', 'Semanas guardando dinheiro', x.n.guardou, x.partes.guardou],
+      ['✅', 'Contas em dia', !x.nContas ? 'nenhuma conta fixa no mês' : x.atrasadas ? (x.atrasadas===1 ? '1 atrasada' : x.atrasadas+' atrasadas') : 'nenhuma atrasada', x.partes.contas],
+      ['🏁', 'Desafio do mês', x.bateu ? 'batido!' : (x.des>0 ? fmt(x.entrou)+' de '+fmt(x.des) : 'sem desafio'), x.partes.desafio],
+    ].map(l=>`<div><span>${l[0]} ${l[1]} <small>${l[2]}</small></span><b>+${l[3]}</b></div>`).join('')}</div>
+    <div class="jn-regra">O nível é do mês e recomeça todo dia 1. O XP vem do que você faz, não do valor que entra:
+      dia anotado +${XP_ACAO.dia}, meta do dia batida +${XP_ACAO.meta} (em dia de trabalho), cada 7 dias seguidos +${XP_ACAO.seq7},
+      missão da semana +${XP_ACAO.missao} (até 3), guardar dinheiro na semana +${XP_ACAO.guardou}, contas fixas do mês sem atraso +${XP_ACAO.contas} (precisa ter pelo menos uma)
+      e bater o desafio do mês +${XP_ACAO.desafio}. Lançamento feito mais de 1 dia depois, ou com data futura, continua nas contas mas não dá XP.
       ${pid===meuPerfil?'<a class="jn-link" onclick="fecharJornada();setTimeout(abrirDesafio,260)">Mudar meu desafio ›</a>':''}</div>`; })() : ''}
     <div class="sec-mini" style="margin:16px 0 8px">Medalhas · ${tem.size} de ${MEDALHAS.length}</div>
     <div class="jn-medalhas">${MEDALHAS.map(m=>`
@@ -4072,6 +4203,7 @@ window.confirmarModal = async function(){
     showToast('Atualizado! ✓');
   } else if(_modalTipo === 'in'){
     const ts = _modoDia ? Date.now() : (_modalDataTs || Date.now());
+    const xpGanho = _modoDia && modoJogo() ? xpAoFecharDia(meuPerfil, val) : 0; // antes de entrar nos dados
     const novoRef = _gravarSemEsperar(push(ref(db,`grupos/${grupoCode}/ganhos`),{
       pid:meuPerfil, desc:desc||(_modoDia?'Faturamento do dia':'Ganho do dia'), valor:val,
       data:getDataDeTs(ts), mes:getMesDeTs(ts), ts:ts, criadoEm:Date.now()
@@ -4082,7 +4214,7 @@ window.confirmarModal = async function(){
     const saiuHj   = _somaV(_dados.gastos.filter(g=>g.pid===meuPerfil && _ehHoje(g.ts)));
     const noVermelho = _ehHoje(ts) && saiuHj > entrouHj;
     if(noVermelho) showToast(`Dia fechado no vermelho: saiu ${fmt(saiuHj-entrouHj)} a mais do que entrou`, 'error');
-    else { showToast(_modoDia ? (modoJogo()?'Dia fechado! +10 XP 💰':'Dia fechado! 💰') : (_modalDataTs ? 'Entrada lançada (data passada)! 💰' : 'Entrada lançada! 💰')); if(_modoDia) soltarConfete(); }
+    else { showToast(_modoDia ? (xpGanho ? `Dia fechado! +${xpGanho} XP 💰` : 'Dia fechado! 💰') : (_modalDataTs ? 'Entrada lançada (data passada)! 💰' : 'Entrada lançada! 💰')); if(_modoDia) soltarConfete(); }
     if(_ehHoje(ts) && !noVermelho) sugerirGuardar(val);
     if(_modoDia && 'Notification' in window && Notification.permission==='default') setTimeout(()=>solicitarNotificacoes(), 1500);
   } else {
@@ -7391,6 +7523,14 @@ html[data-theme="light"] .pd-card{box-shadow:0 1px 2px rgba(20,22,39,.04)}
 .jg-des-t b{color:#E3C13C;white-space:nowrap}
 .jg-des-bar{height:8px;border-radius:5px;background:rgba(255,255,255,.14);margin:7px 0 4px;overflow:hidden}
 .jg-des-bar i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#E3C13C,#f6dc6a)}
+.jg-faz{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.jg-faz span{font-size:11.5px;font-weight:600;padding:5px 9px;border-radius:999px;background:rgba(255,255,255,.1)}
+.jg-faz b{color:#E3C13C}
+.jn-xp{border:1px solid var(--border2);border-radius:14px;overflow:hidden}
+.jn-xp div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;font-size:13px}
+.jn-xp div+div{border-top:1px solid var(--border)}
+.jn-xp small{color:var(--text2);font-size:11.5px;margin-left:4px}
+.jn-xp b{white-space:nowrap}
 .jg-des small{font-size:10.5px;color:rgba(246,244,255,.65)}
 .dj-est{font-size:12px;color:var(--text2);margin:-6px 0 12px}
 .dj-res{margin:14px 0 4px;padding:12px;border-radius:12px;background:var(--gold-bg);border:1px solid var(--gold-border);font-size:14px;color:var(--text)}
@@ -8377,7 +8517,7 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
   <div class="modal-card" style="max-width:420px">
     <div class="modal-handle"></div>
     <div class="modal-titulo">🏁 Seu desafio do mês</div>
-    <div class="modal-sub">O jogo mede seu nível pelo que você costuma ganhar. Cada pessoa tem o seu.</div>
+    <div class="modal-sub">Bater o desafio do mês vale +100 XP. Cada pessoa tem o seu.</div>
     <label class="modal-label">Quanto você ganha por mês, mais ou menos?</label>
     <input type="number" inputmode="numeric" class="modal-input" id="dj-renda" placeholder="Ex: 7000" oninput="_syncDesafio()"/>
     <div class="dj-est" id="dj-est"></div>
