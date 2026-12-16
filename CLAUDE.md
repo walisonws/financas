@@ -101,6 +101,17 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   limites/meta → Fechar mês → Mês a mês (segue o seletor do topo, `cardsHistorico` passa `pids`). O seletor Eu/Todos do
   Resumo foi escondido (o do topo já escolhe); os quadros antigos `.metrics-row` ficam escondidos só porque o JS ainda
   escreve neles. Títulos pequenos (`card-title`, `section-titulo`, `sec-mini`, `ins-t`, `res-h`) têm um estilo só.
+- **Jornada / jogo (15/12/2026, versão pequena)**: botão 🔥 abaixo de Recebi/Gastei (`renderJornadaChip`) abre o modal
+  `modal-jornada` (`renderJornada`). **Sequência** (`sequenciaDe`): dia com qualquer lançamento conta; dia de folga do plano
+  (`planoDe(pid).dias`) e hoje não quebram; a cada 7 seguidos ganha 1 proteção (até 2) que salva um dia esquecido.
+  **12 medalhas** (`MEDALHAS`, `medalhasCalculadas`) saem dos lançamentos; as ganhas ficam gravadas em
+  `grupos/{codigo}/jornada/{pid}/{id} = ts` (`conferirMedalhas`, só de quem usa o app) e comemoram com aviso.
+  **Chefões**: no Livre das dívidas cada compra parcelada tem barra de vida (parcelas que faltam). Backup de antes: ver Backups.
+
+## Backups
+- **backup-antes-do-jogo-2026-12-15** (tag no Git, commit f584c2f): app como estava antes das ideias de jogo/gamificação.
+  Cópia zipada em `Documents\Provifin-backups\provifin-antes-do-jogo-2026-12-15.zip`. Para voltar: trazer os arquivos
+  dessa tag para a `main` num commit novo (`git checkout backup-antes-do-jogo-2026-12-15 -- .`) e fazer push.
 
 ## Decisões do casal (não refazer)
 - **Não** querem forma de pagamento (Pix/dinheiro/cartão).

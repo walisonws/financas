@@ -966,6 +966,11 @@ function escutarDados(){
     _lemb = snap.val() || {};
     renderTudoLogo();
   });
+  onValue(ref(db,`grupos/${grupoCode}/jornada`), snap=>{
+    _jornada = snap.val() || {};
+    _jornadaOk = true;
+    renderTudoLogo();
+  });
   onValue(ref(db,`grupos/${grupoCode}/planoDia`), snap=>{
     guardarCache();
     _plano = snap.val() || {};
@@ -1149,7 +1154,9 @@ function renderTudo(){
   const sec = document.querySelector('.section.active');
   if(!sec) return;
   const id = sec.id.replace('sec-','');
-  if(id==='meu'){   renderMeu(); renderReservas(); renderCofrinho(); renderGuia(); renderSemanaCard(); renderDAS(); }
+  if(id==='meu'){   renderMeu(); renderReservas(); renderCofrinho(); renderGuia(); renderSemanaCard(); renderDAS(); renderJornadaChip(); }
+  if(document.getElementById('modal-jornada')?.classList.contains('show')) renderJornada();
+  conferirMedalhas();
   if(id==='resumo') renderResumo();
   if(id==='fixos')  renderFixos();
   if(id==='historico') renderLanc();
@@ -2381,6 +2388,174 @@ window.fecharDia = function(){
   _modoDia = true;
 };
 
+// ── JORNADA (o jogo) ────────────────────────────────────────────────────────
+// Tudo sai dos lançamentos que já existem. Só as medalhas ganhas ficam gravadas
+// (grupos/{code}/jornada/{pid}/{id} = ts) para não sumirem se um número cair depois.
+var _jornada = {}, _jornadaOk = false;
+function _diaKey(d){ return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); }
+function sequenciaDe(pid){
+  const dias = planoDe(pid).dias || DIAS_PADRAO;
+  const anot = new Set(); let primeiro = Infinity;
+  (_dados.ganhos||[]).concat(_dados.gastos||[]).forEach(x=>{
+    if(x.pid!==pid || !x.ts || _pendingDeletes.has(x._key)) return;
+    anot.add(_diaKey(new Date(x.ts))); if(x.ts < primeiro) primeiro = x.ts;
+  });
+  const hoje = new Date(); hoje.setHours(0,0,0,0);
+  const vazio = { atual:0, recorde:0, protecao:0, hojeFeito:false, semana:[] };
+  if(primeiro===Infinity) return vazio;
+  let d = new Date(primeiro); d.setHours(0,0,0,0);
+  const limite = new Date(hoje); limite.setDate(limite.getDate()-400);
+  if(d < limite) d = limite;
+  let atual=0, recorde=0, prot=0; const marcas = {};
+  for(; d<=hoje; d.setDate(d.getDate()+1)){
+    const k = _diaKey(d), eHoje = d.getTime()===hoje.getTime();
+    if(anot.has(k)){ atual++; if(atual%7===0) prot=Math.min(2,prot+1); recorde=Math.max(recorde,atual); marcas[k]='feito'; }
+    else if(eHoje) marcas[k]='hoje';
+    else if(!dias.includes(d.getDay())) marcas[k]='folga';
+    else if(prot>0 && atual>0){ prot--; marcas[k]='salvo'; }
+    else { atual=0; marcas[k]='perdeu'; }
+  }
+  const semana = [];
+  for(let i=6;i>=0;i--){ const x=new Date(hoje); x.setDate(x.getDate()-i); semana.push({d:x, st:marcas[_diaKey(x)]||(dias.includes(x.getDay())?'perdeu':'folga')}); }
+  return { atual, recorde, protecao:prot, hojeFeito:anot.has(_diaKey(hoje)), semana };
+}
+
+const MEDALHAS = [
+  {id:'primeiro', e:'📝', n:'Primeiro passo',      d:'Fez o primeiro lançamento'},
+  {id:'seq7',     e:'🔥', n:'Uma semana firme',    d:'7 dias seguidos anotando'},
+  {id:'seq30',    e:'☄️', n:'Um mês firme',        d:'30 dias seguidos anotando'},
+  {id:'meta5',    e:'🎯', n:'Na mira',             d:'Bateu a meta do dia 5 vezes'},
+  {id:'meta20',   e:'🏹', n:'Certeiro',            d:'Bateu a meta do dia 20 vezes'},
+  {id:'guardou',  e:'🐷', n:'Primeiro guardado',   d:'Guardou dinheiro na reserva, espécie ou cofrinho'},
+  {id:'mil',      e:'💰', n:'R$ 1.000 guardados',  d:'Somando reserva, espécie e cofrinho'},
+  {id:'verde',    e:'💚', n:'Mês no verde',        d:'Terminou um mês gastando menos do que entrou'},
+  {id:'verde3',   e:'🌳', n:'Três meses no verde', d:'3 meses terminados no verde'},
+  {id:'emdia',    e:'✅', n:'Tudo em dia',         d:'Pagou todas as contas de um mês'},
+  {id:'chefao',   e:'👾', n:'Chefão derrotado',    d:'Quitou uma compra parcelada'},
+  {id:'livre',    e:'🔓', n:'Livre das parcelas',  d:'Quitou todas as compras parceladas'},
+];
+// Quais medalhas os números de hoje já dão (sem olhar as gravadas)
+function medalhasCalculadas(pid){
+  const ok = new Set();
+  const meus = arr => (arr||[]).filter(x=>x.pid===pid && !_pendingDeletes.has(x._key));
+  const gan = meus(_dados.ganhos), gas = meus(_dados.gastos), fix = meus(_dados.fixos);
+  if(gan.length || gas.length) ok.add('primeiro');
+  const sq = sequenciaDe(pid);
+  if(sq.recorde>=7) ok.add('seq7');
+  if(sq.recorde>=30) ok.add('seq30');
+  // Meta do dia batida: soma do que entrou em cada dia x meta do dia
+  const p = planoDe(pid);
+  const metaDia = p.modo==='dia' ? p.metaDia : (p.metaEntrada>0 ? p.metaEntrada / (diasTrabMes(p.dias)||1) : 0);
+  if(metaDia > 0){
+    const porDia = {};
+    gan.forEach(g=>{ if(g.ts){ const k=_diaKey(new Date(g.ts)); porDia[k]=(porDia[k]||0)+(Number(g.valor)||0); } });
+    const n = Object.values(porDia).filter(v=>v >= metaDia).length;
+    if(n>=5) ok.add('meta5');
+    if(n>=20) ok.add('meta20');
+  }
+  const cofre = Number(((_cofrinho||{}).porPessoa||{})[pid])||0;
+  const guardado = reservaDe('emergencia',pid) + reservaDe('especie',pid) + cofre;
+  if(guardado > 0) ok.add('guardou');
+  if(guardado >= 1000) ok.add('mil');
+  // Meses que já acabaram
+  const agora = mesParaIndice(getML());
+  const mesesPassados = [...new Set(gan.map(g=>g.mes).filter(m=>m && mesParaIndice(m) < agora))];
+  const verdes = mesesPassados.filter(m=>{ const r = resumoDoMes(m,[pid]); return r.totalGanho > 0 && r.totalGanho > r.totalGasto; }).length;
+  if(verdes>=1) ok.add('verde');
+  if(verdes>=3) ok.add('verde3');
+  const fixMes = {};
+  fix.filter(f=>!fixoPausado(f) && f.mes && mesParaIndice(f.mes) < agora).forEach(f=>{ (fixMes[f.mes]=fixMes[f.mes]||[]).push(f); });
+  if(Object.values(fixMes).some(fs=>fs.length && fs.every(f=>f.pago===true))) ok.add('emdia');
+  const compras = {};
+  fix.filter(f=>f.parc && f.parc.id && !fixoPausado(f)).forEach(f=>{ (compras[f.parc.id]=compras[f.parc.id]||[]).push(f); });
+  const lista = Object.values(compras);
+  const quitadas = lista.filter(ps=>ps.every(f=>f.pago===true)).length;
+  if(quitadas>=1) ok.add('chefao');
+  if(lista.length && quitadas===lista.length) ok.add('livre');
+  return ok;
+}
+function medalhasDe(pid){
+  const ok = medalhasCalculadas(pid);
+  Object.keys((_jornada||{})[pid]||{}).forEach(id=>ok.add(id));
+  return ok;
+}
+// Grava as medalhas novas de quem está usando o app e comemora.
+let _medalhaTimer = null;
+function conferirMedalhas(){
+  clearTimeout(_medalhaTimer);
+  _medalhaTimer = setTimeout(async ()=>{
+    if(!_jornadaOk || !meuPerfil || !grupoCode) return;
+    const gravadas = (_jornada||{})[meuPerfil] || {};
+    const novas = [...medalhasCalculadas(meuPerfil)].filter(id=>!gravadas[id]);
+    if(!novas.length) return;
+    const primeiraVez = !Object.keys(gravadas).length;
+    const up = {}; novas.forEach(id=>up[id]=Date.now());
+    try{ await update(ref(db,`grupos/${grupoCode}/jornada/${meuPerfil}`), up); }catch(e){ return; }
+    if(primeiraVez && novas.length>1) showToast(`🏅 Você já tem ${novas.length} medalhas! Toque no 🔥 para ver`);
+    else { const m = MEDALHAS.find(x=>x.id===novas[0]); if(m) showToast(`🏅 Nova medalha: ${m.e} ${m.n}!`); }
+    haptic(30);
+  }, 2500);
+}
+
+function _alvoJornada(){
+  const t = membroAtivo || meuPerfil;
+  return (!t || t==='todos') ? meuPerfil : t;
+}
+function renderJornadaChip(){
+  const el = document.getElementById('jornada-chip');
+  if(!el) return;
+  const pid = _alvoJornada();
+  if(!pid || !ehMesAtualAtivo()){ el.style.display='none'; return; }
+  const sq = sequenciaDe(pid);
+  const nM = medalhasDe(pid).size;
+  const eu = pid===meuPerfil;
+  const fogo = sq.atual>0
+    ? `<b>🔥 ${sq.atual}</b> ${sq.atual===1?'dia seguido':'dias seguidos'}${eu && !sq.hojeFeito && planoDe(pid).dias.includes(new Date().getDay()) ? ' · <span class="jc-hoje">anote hoje</span>' : ''}`
+    : (eu ? '<b>🔥</b> Anote hoje e comece sua sequência' : '<b>🔥 0</b> dias seguidos');
+  el.innerHTML = `<span class="jc-fogo">${fogo}</span><span class="jc-med">🏅 ${nM}/${MEDALHAS.length} ›</span>`;
+  el.style.display = '';
+}
+window.abrirJornada = function(){
+  renderJornada();
+  document.getElementById('modal-jornada').classList.add('show');
+};
+window.fecharJornada = function(){ _fecharOverlay('modal-jornada'); };
+function renderJornada(){
+  const cont = document.getElementById('jornada-corpo');
+  if(!cont) return;
+  const pid = _alvoJornada();
+  const nome = (membros.find(m=>m.id===pid)||{}).nome || '';
+  const sq = sequenciaDe(pid);
+  const tem = medalhasDe(pid);
+  const letras = ['D','S','T','Q','Q','S','S'];
+  const ic = {feito:'✓', folga:'–', salvo:'🛡️', perdeu:'', hoje:'·'};
+  const casal = modoApp!=='solo' && membros.length>1
+    ? `<div class="jn-casal">${membros.map(m=>`<span>${esc(m.nome)} <b>🔥 ${sequenciaDe(m.id).atual}</b></span>`).join('')}</div>` : '';
+  const folgas = [0,1,2,3,4,5,6].filter(i=>!(planoDe(pid).dias||[]).includes(i));
+  const nomesDia = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+  const folgaTxt = folgas.length ? folgas.map(i=>nomesDia[i]).join(', ') : 'nenhum';
+  cont.innerHTML = `
+    ${casal}
+    <div class="jn-fogo">
+      <div class="jn-num">🔥 ${sq.atual}</div>
+      <div class="jn-lab">${sq.atual===1?'dia seguido':'dias seguidos'} anotando${nome && pid!==meuPerfil ? ' · '+esc(nome) : ''}</div>
+      <div class="jn-mini"><span>🏆 Recorde: <b>${sq.recorde}</b></span><span>🛡️ Proteção: <b>${sq.protecao}</b></span></div>
+    </div>
+    <div class="jn-semana">${sq.semana.map(x=>`
+      <div class="jn-dia ${x.st}"><i>${ic[x.st]||''}</i><span>${letras[x.d.getDay()]}</span></div>`).join('')}
+    </div>
+    <div class="jn-regra">Anote alguma coisa (entrada ou gasto) em cada dia de trabalho.
+      Dia de folga (${folgaTxt}) não quebra. A cada 7 dias seguidos você ganha 🛡️ 1 proteção (até 2), que salva um dia esquecido.</div>
+    <div class="sec-mini" style="margin:16px 0 8px">Medalhas · ${tem.size} de ${MEDALHAS.length}</div>
+    <div class="jn-medalhas">${MEDALHAS.map(m=>`
+      <div class="jn-med${tem.has(m.id)?' ok':''}">
+        <div class="jn-med-e">${tem.has(m.id)?m.e:'🔒'}</div>
+        <div class="jn-med-n">${m.n}</div>
+        <div class="jn-med-d">${m.d}</div>
+      </div>`).join('')}
+    </div>`;
+}
+
 // ── RESERVAS (reserva de emergência e dinheiro em espécie) ─────────────────
 // grupos/{code}/reservas/{tipo}/porPessoa/{pid} = valor guardado. Histórico em reservasMovs.
 // Cada pessoa mexe só na própria parte; "Todos" mostra a soma.
@@ -3304,9 +3479,11 @@ function renderCompromisso(){
     .map(ps=>{
       const fim = Math.max(...ps.map(f=>mesParaIndice(f.mes)));
       const ultP = ps.find(f=>mesParaIndice(f.mes)===fim);
-      return { nome: ultP.nome, fim, cada: val(ultP), restam: ps.filter(f=>!f.pago).length };
+      return { nome: ultP.nome, fim, cada: val(ultP), restam: ps.filter(f=>!f.pago).length, total: ps.length,
+               falta: _somaV(ps.filter(f=>!f.pago)) };
     })
-    .sort((x,y)=>x.fim-y.fim);
+    .sort((x,y)=>x.restam-y.restam || x.fim-y.fim);
+  const derrotados = Object.values(porCompra).filter(ps=>ps.length && ps.every(f=>f.pago)).length;
   const compras = acabando.length;
 
   const frase = pct >= 75 ? 'Reta final! Falta pouco para respirar aliviado. 💪'
@@ -3334,13 +3511,17 @@ function renderCompromisso(){
         <div class="comp-m">${i===agora?'este mês':mesCurto(i)}</div>
       </div>`).join('')}
     </div>
-    <div class="comp-h" style="margin-top:12px"><span>🏁 Próximas que acabam</span></div>
-    ${acabando.slice(0,3).map(c=>`
-      <div class="ld-item">
-        <div style="flex:1;min-width:0"><div class="ld-item-n">${esc(c.nome)}</div>
-          <div class="ld-s">${c.fim<=agora ? 'termina este mês' : 'última em '+mesCurto(c.fim)} · falta${c.restam>1?'m':''} ${c.restam}</div></div>
-        <div class="ld-item-v">+${fmt(c.cada)}<span>por mês livre</span></div>
-      </div>`).join('')}
+    <div class="comp-h" style="margin-top:12px"><span>👾 Chefões para derrotar</span></div>
+    <div class="ld-s" style="margin-bottom:4px">Cada parcela paga tira vida do chefão. O mais fraco está em cima.</div>
+    ${acabando.slice(0,5).map(c=>{ const vida = Math.max(4, Math.round(c.restam/(c.total||1)*100)); return `
+      <div class="boss">
+        <div class="boss-top"><span class="boss-ic">${c.restam<=1?'😵':'👾'}</span>
+          <div class="boss-n">${esc(c.nome)}</div>
+          <div class="ld-item-v">+${fmt(c.cada)}<span>por mês livre</span></div></div>
+        <div class="boss-hp${c.restam/(c.total||1)<=0.34?' fraco':''}"><i style="width:${vida}%"></i></div>
+        <div class="boss-s"><span>Vida: ${c.restam} de ${c.total} parcela${c.total>1?'s':''}</span><span>${c.restam<=1?'último golpe! ':''}${c.fim<=agora ? 'termina este mês' : 'última em '+mesCurto(c.fim)}</span></div>
+      </div>`; }).join('')}
+    ${derrotados ? `<div class="boss-derrot">🏆 ${derrotados} chefão${derrotados>1?'s':''} já derrotado${derrotados>1?'s':''}</div>` : ''}
     ${htmlOrdemQuitar(porCompra, agora)}`;
   el.style.display = '';
 }
@@ -6095,6 +6276,45 @@ html[data-theme="light"] .pd-card{box-shadow:0 1px 2px rgba(20,22,39,.04)}
 .ld-comp b{font-size:15px;color:var(--text)}
 .ld-comp-seta{color:var(--text3);font-weight:700}
 .ld-item{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border)}
+/* Jornada (jogo) */
+.jornada-chip{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin:0 0 12px;padding:10px 14px;border-radius:14px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-size:13px;cursor:pointer;text-align:left}
+.jornada-chip b{font-weight:800}
+.jc-fogo{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jc-hoje{color:var(--orange);font-weight:700}
+.jc-med{flex-shrink:0;font-weight:700;color:var(--text2)}
+.jn-casal{display:flex;justify-content:center;gap:14px;font-size:12px;color:var(--text2);margin-bottom:10px;flex-wrap:wrap}
+.jn-fogo{text-align:center;padding:14px 10px;border-radius:16px;background:var(--surface2,rgba(127,127,127,.08))}
+.jn-num{font-family:var(--fonte-marca);font-size:40px;font-weight:800;line-height:1.1}
+.jn-lab{font-size:13px;color:var(--text2);margin-top:2px}
+.jn-mini{display:flex;justify-content:center;gap:16px;font-size:12px;color:var(--text2);margin-top:8px}
+.jn-semana{display:flex;justify-content:space-between;gap:4px;margin:14px 2px 10px}
+.jn-dia{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--text3)}
+.jn-dia i{font-style:normal;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;border:2px solid var(--border)}
+.jn-dia.feito i{background:var(--pri-grad);border-color:transparent;color:#fff}
+.jn-dia.salvo i{border-color:var(--gold,#E3C13C)}
+.jn-dia.folga i{border-style:dashed;color:var(--text3)}
+.jn-dia.perdeu i{background:rgba(127,127,127,.12)}
+.jn-dia.hoje i{border-color:var(--orange);color:var(--orange)}
+.jn-regra{font-size:12px;color:var(--text2);line-height:1.45}
+.jn-medalhas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-height:46vh;overflow:auto;margin-bottom:4px}
+.jn-med{border:1px solid var(--border);border-radius:14px;padding:10px 6px;text-align:center;opacity:.55}
+.jn-med.ok{opacity:1;border-color:var(--lavanda,#B7A5F1);background:var(--surface2,rgba(127,127,127,.06))}
+.jn-med-e{font-size:26px;line-height:1.2}
+.jn-med.ok .jn-med-e{animation:jnBrilho 1.6s ease}
+.jn-med-n{font-size:11.5px;font-weight:800;color:var(--text);margin-top:4px;line-height:1.2}
+.jn-med-d{font-size:10px;color:var(--text3);margin-top:3px;line-height:1.25}
+@keyframes jnBrilho{0%{transform:scale(.6)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+/* Chefões (compras parceladas) */
+.boss{padding:9px 0;border-top:1px solid var(--border)}
+.boss:first-of-type{border-top:none}
+.boss-top{display:flex;align-items:center;gap:8px}
+.boss-ic{font-size:20px}
+.boss-n{flex:1;min-width:0;font-size:13px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.boss-hp{height:8px;border-radius:5px;background:rgba(127,127,127,.15);overflow:hidden;margin:6px 0 4px}
+.boss-hp i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#ef4444,#f97316)}
+.boss-hp.fraco i{background:linear-gradient(90deg,#f59e0b,#eab308)}
+.boss-s{display:flex;justify-content:space-between;font-size:11px;color:var(--text3)}
+.boss-derrot{font-size:12px;color:var(--text2);margin-top:8px;text-align:center}
 .ld-item:first-of-type{border-top:none}
 .ld-item-n{font-size:13px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ld-item-v{text-align:right;font-size:13px;font-weight:800;color:var(--green);flex-shrink:0}
@@ -6319,6 +6539,8 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
           <div class="btn-sub">Lançar saída</div>
         </button>
       </div>
+      <!-- JORNADA: sequência e medalhas (abre a tela do jogo) -->
+      <button class="jornada-chip" id="jornada-chip" style="display:none" onclick="abrirJornada()"></button>
 
       <div class="saldo-hero">
         <div class="saldo-label" id="saldo-label">Seu saldo do mês</div>
@@ -7034,6 +7256,18 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="fecharGerenciar()">Fechar</button>
       <button class="modal-btn modal-btn-confirm in" onclick="criarCategoria('gerenciar')">＋ Nova</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-jornada" onclick="if(event.target===this)fecharJornada()">
+  <div class="modal-card" style="max-width:420px">
+    <div class="modal-handle"></div>
+    <div class="modal-titulo">🏆 Sua jornada</div>
+    <div class="modal-sub">Cada dia anotado e cada conquista no dinheiro contam aqui.</div>
+    <div id="jornada-corpo"></div>
+    <div class="modal-actions">
+      <button class="modal-btn modal-btn-cancel" onclick="fecharJornada()">Fechar</button>
     </div>
   </div>
 </div>
