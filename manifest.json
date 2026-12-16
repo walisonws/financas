@@ -1,13 +1,16 @@
 {
+  "id": "/financas/",
   "name": "Provifin",
   "short_name": "Provifin",
   "description": "Provifin — finanças com propósito. Controle financeiro pra quem ganha por dia, sozinho ou a dois.",
   "start_url": "/financas/",
   "scope": "/financas/",
   "display": "standalone",
-  "background_color": "#f4f2fa",
+  "background_color": "#170C2C",
   "theme_color": "#241745",
   "orientation": "portrait",
+  "lang": "pt-BR",
+  "categories": ["finance"],
   "icons": [
     {
       "src": "icon-192.png",

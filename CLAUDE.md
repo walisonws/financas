@@ -130,6 +130,13 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   **só pelo WhatsApp** (`LINK_MERCADO_PAGO` vazio de propósito: a taxa do link do MP comia ~R$ 14). `PRECO_ANUAL` guarda o
   valor (nome antigo). No painel, **"✅ Pagou R$ 67"** (`marcarPagou`) = `plano:'vitalicio'` + `info.pagoEm`; o quadro
   "Já entrou" soma os `pagoEm`. "👑 Grátis p/ sempre" continua para presentes (sem `pagoEm`).
+- **Celular / iPhone (15/12/2026)**: `viewport-fit=cover` (áreas seguras valem: Dynamic Island, notch, barra do gesto em
+  conteúdo, janelas, avisos). Janelas usam `--vvh`/`--vvt` (parte visível com teclado aberto) e o campo tocado rola para o
+  meio; na janela de lançar os botões ficam presos no rodapé. `haptic()` no iPhone usa um interruptor nativo escondido.
+  Lançar não espera o servidor (`_gravarSemEsperar`; trava toque duplo `_salvandoTx`); erros aparecem no próprio campo
+  (`erroCampo`). Aviso "Sem internet" no topo (`#aviso-offline`). Chart.js só baixa ao desenhar o gráfico (`carregarChartJs`).
+  Ao voltar ao app depois de 10 min procura versão nova; se já tinha chegada, recarrega ao voltar (sem janela aberta).
+  Testar áreas seguras: cópia com `env(safe-area-inset-*)` trocado por 59px/34px.
 
 ## Backups
 - **backup-antes-do-jogo-2026-12-15** (tag no Git, commit f584c2f): app como estava antes das ideias de jogo/gamificação.
