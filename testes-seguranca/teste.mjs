@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { ref, get, set, update, push, remove, serverTimestamp } from 'firebase/database';
+import { ref, get, set, update, push, remove, serverTimestamp, runTransaction } from 'firebase/database';
 import fs from 'fs';
 
 const env = await initializeTestEnvironment({
@@ -136,6 +136,26 @@ await t('Valor negativo: NEGADO', ()=>assertFails(set(ref(ctx('alice'),'grupos/G
 await t('Descrição gigante: NEGADA', ()=>assertFails(set(ref(ctx('alice'),'grupos/GRUPOA1234/gastos/q1'), {pid:'p1',nome:'x'.repeat(5000),valor:5})));
 await t('Marcar conta como paga (só o campo pago): OK', ()=>assertSucceeds(update(ref(ctx('alice'),'grupos/GRUPOA1234'), {'fixos/f1/pago': true})));
 await t('Criar contas do mês em lote (update no nó fixos): OK', ()=>assertSucceeds(update(ref(ctx('alice'),'grupos/GRUPOA1234/fixos'), {f2:{pid:'p1',nome:'Água',valor:80,pago:false}, f3:{pid:'p1',nome:'Net',valor:99,pago:false}})));
+
+sec('Gravações dos cálculos de dinheiro (17/12/2026)');
+await t('Conta do mês gerada com id fixo (transação "cria se não existir"): OK', ()=>assertSucceeds(
+  runTransaction(ref(ctx('alice'),'grupos/GRUPOA1234/fixos/rec_24323_abc'), cur => cur == null ? {pid:'p1',nome:'Luz',valor:120.45,pago:false,mes:'Dezembro 2026',ts:agora} : undefined)));
+await t('Mesma conta gerada de novo por outro aparelho: não duplica nem regrava', async()=>{
+  // outro aparelho da conta tentando gerar a mesma conta
+  const r = await runTransaction(ref(ctx('alice'),'grupos/GRUPOA1234/fixos/rec_24323_abc'), cur => cur == null ? {pid:'p1',nome:'Luz',valor:1,pago:false} : undefined);
+  const v = (await get(ref(ctx('alice'),'grupos/GRUPOA1234/fixos/rec_24323_abc'))).val();
+  if(r.committed || v.valor !== 120.45) throw new Error('regravou: '+JSON.stringify(v));
+});
+await t('Conta vencida: gerar conta do mês NEGADO (tenta de novo depois de pagar)', ()=>assertFails(
+  runTransaction(ref(ctx('vera'),'grupos/VENCIDA001/fixos/rec_24323_xyz'), cur => cur == null ? {pid:'p1',nome:'Luz',valor:10,pago:false} : undefined)));
+await t('Marcar o mês como gerado (info/fixosGenMes): OK', ()=>assertSucceeds(set(ref(ctx('alice'),'grupos/GRUPOA1234/info/fixosGenMes'), 'Dezembro 2026')));
+await t('Fechar o mês numa gravação só (saldos iniciais + arquivo do mês): OK', ()=>assertSucceeds(update(ref(ctx('alice'),'grupos/GRUPOA1234'), {
+  'caixa/janeiro-2027/p1': 679.55, 'caixa/janeiro-2027/p2': -150.25,
+  'historico/dezembro-2026': {mes:'Dezembro 2026', ts:agora, totalGanho:1500, totalGastoDiario:950.25, totalFixo:120.45, totalCaixa:100, totalGasto:1070.7, saldo:529.3, categorias:{}} })));
+await t('Marcar conta paga regravando dono/mês/nome/valor: OK', ()=>assertSucceeds(update(ref(ctx('alice'),'grupos/GRUPOA1234/fixos/f1'), {pago:true, pid:'p1', mes:'Dezembro 2026', nome:'Luz', valor:100})));
+await t('Editar parcela e passar nome/dia para as próximas (update no nó fixos): OK', ()=>assertSucceeds(update(ref(ctx('alice'),'grupos/GRUPOA1234/fixos'), {
+  'f1/nome':'Luz nova', 'f1/dia':15, 'f1/pid':'p1', 'f1/mes':'Dezembro 2026', 'rec_24323_abc/dia':15 })));
+await t('Corrigir lançamento regravando dono e mês: OK', ()=>assertSucceeds(update(ref(ctx('alice'),'grupos/GRUPOA1234/gastos/g1'), {nome:'Mercado', valor:55.3, pid:'p1', mes:'Dezembro 2026', ts:agora})));
 
 sec('6. Dois integrantes alterando ao mesmo tempo');
 await t('Alice e Edu lançam 20 gastos cada, juntos: os 40 ficam salvos', async()=>{
