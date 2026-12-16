@@ -1160,6 +1160,7 @@ function renderTudo(){
   const id = sec.id.replace('sec-','');
   if(id==='meu'){   renderMeu(); renderReservas(); renderCofrinho(); renderGuia(); renderSemanaCard(); renderDAS(); renderJornadaChip(); pedirEscolhaJogo(); }
   if(document.getElementById('modal-jornada')?.classList.contains('show')) renderJornada();
+  if(document.getElementById('modal-pessoa')?.classList.contains('show')) renderEntradasPessoa();
   conferirMedalhas();
   if(id==='resumo') renderResumo();
   if(id==='fixos')  renderFixos();
@@ -1405,7 +1406,7 @@ function renderMeu(){
         const mes = doP.reduce((a,b)=>a+(b.valor||0),0);
         const ini = esc((p.nome||'?')[0].toUpperCase());
         const meu = p.id===meuPerfil;
-        return `<div class="hoje-card ${dia>0?'feito':''}${meu?' meu':''}"${meu?' onclick="fecharDia()"':''}>
+        return `<div class="hoje-card ${dia>0?'feito':''}${meu?' meu':''}" onclick="abrirEntradasPessoa('${p.id}')">
           <div class="hoje-head"><div class="hoje-av" style="background:${p.cor||'var(--gold)'}">${ini}</div>
             <div style="min-width:0"><div class="hoje-nome">${esc(p.nome)}</div>
             <div class="hoje-st">${dia>0 ? '✓ Lançou R$ ' + Math.round(dia).toLocaleString('pt-BR') : 'Ainda não lançou'}</div></div></div>
@@ -2441,6 +2442,49 @@ window.fecharDia = function(){
     }
   });
 })();
+
+// Toque no cartão "Hoje" de uma pessoa: mostra tudo o que ela lançou de entrada no mês, dia a dia.
+let _pessoaAberta = null;
+window.abrirEntradasPessoa = function(pid){
+  _pessoaAberta = pid;
+  renderEntradasPessoa();
+  document.getElementById('modal-pessoa').classList.add('show');
+};
+window.fecharEntradasPessoa = function(){ _pessoaAberta = null; _fecharOverlay('modal-pessoa'); };
+window.editarEntradaPessoa = function(key){
+  fecharEntradasPessoa();
+  setTimeout(()=>abrirModal('in', key), 250);
+};
+window.fecharDiaPessoa = function(){ fecharEntradasPessoa(); setTimeout(()=>fecharDia(), 250); };
+function renderEntradasPessoa(){
+  const pid = _pessoaAberta, cont = document.getElementById('pessoa-corpo');
+  if(!pid || !cont) return;
+  const m = membros.find(x=>x.id===pid) || {};
+  const meu = pid===meuPerfil;
+  const gan = filtrarMes(_dados.ganhos).filter(g=>g.pid===pid && !_pendingDeletes.has(g._key))
+    .map(g=>({...g, _tipo:'in', _label:g.desc||'Entrada'}));
+  const hoje = _somaV(gan.filter(g=>_ehHoje(g.ts)));
+  const mes = _somaV(gan);
+  document.getElementById('pessoa-titulo').textContent = `💰 Entradas de ${m.nome||'—'}`;
+  document.getElementById('pessoa-sub').textContent = getMesAtivo() + (meu ? ' · toque num valor para corrigir' : '');
+  const item = t => {
+    const hora = t.ts ? String(new Date(t.ts).getHours()).padStart(2,'0')+':'+String(new Date(t.ts).getMinutes()).padStart(2,'0') : '';
+    const click = meu ? `onclick="editarEntradaPessoa('${t._key}')" style="cursor:pointer"` : '';
+    return `<div class="tx-item" ${click}>
+      <div class="tx-icon-circle in">↑</div>
+      <div class="tx-info"><div class="tx-nome">${esc(t._label)}</div><div class="tx-data">${hora}</div></div>
+      <div class="tx-valor in">+${fmt(t.valor)}</div>
+    </div>`;
+  };
+  cont.innerHTML = `
+    <div class="ps-tot">
+      <div><span>Hoje</span><b>${hoje>0 ? fmt(hoje) : '—'}</b></div>
+      <div><span>No mês</span><b>${fmt(mes)}</b></div>
+      <div><span>Lançamentos</span><b>${gan.length}</b></div>
+    </div>
+    ${meu ? `<button class="pd-fechar" style="margin:0 0 10px" onclick="fecharDiaPessoa()">${hoje>0?'✏️ Corrigir o dia de hoje':'✓ Fechar o dia de hoje'}</button>` : ''}
+    <div class="ps-lista">${gan.length ? htmlPorDia(gan, item) : `<div class="empty" style="padding:20px 0">${esc(m.nome||'')} ainda não lançou entradas este mês.</div>`}</div>`;
+}
 
 // ── MODO JOGO ───────────────────────────────────────────────────────────────
 // Cada aparelho escolhe: 'simples' (padrão) ou 'jogo' (localStorage grana_jogo).
@@ -6705,6 +6749,13 @@ html[data-theme="light"] .pd-card{box-shadow:0 1px 2px rgba(20,22,39,.04)}
 .dj-res{margin:14px 0 4px;padding:12px;border-radius:12px;background:var(--gold-bg);border:1px solid var(--gold-border);font-size:14px;color:var(--text)}
 .dj-res small{display:block;font-size:11.5px;color:var(--text2);margin-top:4px}
 .jn-link{display:inline-block;margin-top:6px;color:var(--gold);font-weight:700;cursor:pointer}
+.ps-tot{display:flex;gap:6px;margin:12px 0}
+.ps-tot div{flex:1;text-align:center;padding:9px 4px;border-radius:12px;background:var(--surface2);border:1px solid var(--border)}
+.ps-tot span{display:block;font-size:11px;color:var(--text3);font-weight:600}
+.ps-tot b{font-size:15px;color:var(--green)}
+.ps-tot div:last-child b{color:var(--text)}
+.ps-lista{max-height:46vh;overflow:auto}
+.hoje-card{cursor:pointer}
 /* Chefões (compras parceladas) */
 .boss{padding:9px 0;border-top:1px solid var(--border)}
 .boss:first-of-type{border-top:none}
@@ -7693,6 +7744,18 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="fecharDesafio()">Agora não</button>
       <button class="modal-btn" style="background:var(--pri-grad);color:#fff" onclick="salvarDesafio()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-pessoa" onclick="if(event.target===this)fecharEntradasPessoa()">
+  <div class="modal-card" style="max-width:440px">
+    <div class="modal-handle"></div>
+    <div class="modal-titulo" id="pessoa-titulo">💰 Entradas</div>
+    <div class="modal-sub" id="pessoa-sub"></div>
+    <div id="pessoa-corpo"></div>
+    <div class="modal-actions">
+      <button class="modal-btn modal-btn-cancel" onclick="fecharEntradasPessoa()">Fechar</button>
     </div>
   </div>
 </div>

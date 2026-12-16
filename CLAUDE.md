@@ -120,6 +120,8 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   média dos últimos 3 meses (`rendaEstimadaDe`). Desafio = renda + 10/15/25% (`desafioDe`). XP (`xpDe`) = entrou/desafio × 1000
   + 3 por dia anotado + 5 por meta do dia batida; níveis em `NIVEIS` (Mestre 900, Lenda 1100). Missão "Faça R$ X esta semana"
   = desafio ÷ dias de trabalho do mês × dias de trabalho da semana. O cartão do jogo fica logo abaixo do saldo do mês.
+- **Cartão Hoje clicável (15/12/2026)**: na home (Todos, 2+ pessoas) tocar no cartão de uma pessoa abre `modal-pessoa`
+  (`abrirEntradasPessoa`) com hoje/mês/nº e as entradas do mês dia a dia. No próprio: corrigir cada valor e fechar/corrigir o dia.
 
 ## Backups
 - **backup-antes-do-jogo-2026-12-15** (tag no Git, commit f584c2f): app como estava antes das ideias de jogo/gamificação.
