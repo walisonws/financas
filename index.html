@@ -5116,7 +5116,7 @@ function renderResumoSolo(){
   const labels = {
     hoje:   { titulo:'Balanço de hoje',   sub:'Movimento do dia',          rendaLabel:'Entradas de hoje',   saldoLabel:'Saldo do dia' },
     semana: { titulo:'Balanço da semana', sub:'Últimos 7 dias',            rendaLabel:'Entradas na semana', saldoLabel:'Saldo da semana' },
-    mes:    { titulo:'Resumo do mês',     sub:getMesAtivo(), rendaLabel:'Renda total', saldoLabel:'Saldo do mês' },
+    mes:    { titulo:'Resumo do mês',     sub:getMesAtivo(), rendaLabel:'Entrou', saldoLabel:'Saldo total' },
     dia:    { titulo:'Balanço do dia',    sub:diaSelLabel,                  rendaLabel:'Entradas do dia',    saldoLabel:'Saldo do dia' }
   };
   document.getElementById('rs-titulo').textContent      = labels[p].titulo;
@@ -5132,7 +5132,9 @@ function renderResumoSolo(){
     const tFixoPago = fixosPagos.reduce(_redV,0);
     const tFixoPend = fixosPendentes.reduce(_redV,0);
     const caixaMes  = getCaixa(meuPerfil);
-    const saldo     = r2(caixaMes + tG - tDiario - tFixoPago);
+    // Saldo total e Comprometido: os mesmos números do Início (dinheiroDaTela)
+    const din       = dinheiroDaTela(meuPerfil);
+    const saldo     = din.saldoTotal;
 
     document.getElementById('rs-detalhamento-mes').style.display = 'block';
     document.getElementById('rs-stats-rapido').style.display     = 'none';
@@ -5140,7 +5142,9 @@ function renderResumoSolo(){
 
     document.getElementById('rs-gasto-diario').textContent= fmt(tDiario);
     document.getElementById('rs-fixo-pago').textContent   = fmt(tFixoPago);
-    document.getElementById('rs-fixo-pend').textContent   = fmt(tFixoPend);
+    document.getElementById('rs-fixo-pend').textContent   = fmt(din.comprometido);
+    document.getElementById('rs-fixo-pend-wrap').style.display = din.comprometido > 0.004 ? '' : 'none';
+    void tFixoPend;
     const rsCaixaEl = document.getElementById('rs-caixa'); if(rsCaixaEl) rsCaixaEl.textContent = fmt(caixaMes);
     document.getElementById('rs-total-gasto').textContent = fmt(tDiario+tFixoPago);
     document.getElementById('rs-saldo').textContent       = fmtSigned(saldo);
@@ -5209,7 +5213,7 @@ function renderResumoGrupo(){
     const tDiario = gastos.reduce(_redV,0);
     const tFixo   = fixosPagos.reduce(_redV,0);
     const caixaM  = incluiFixos ? getCaixa(m.id) : 0;
-    const saldo   = r2(caixaM + tG - tDiario - tFixo);
+    const saldo   = dinheiroDaTela(m.id).saldoTotal;   // o mesmo Saldo total do Início
     totalGrupoGanho  = r2(totalGrupoGanho + tG);
     totalGrupoDiario = r2(totalGrupoDiario + tDiario);
     totalGrupoFixo   = r2(totalGrupoFixo + tFixo);
@@ -5222,7 +5226,7 @@ function renderResumoGrupo(){
         <div class="rm-saldo" style="color:${saldo>=0?'var(--green)':'var(--red)'}">${fmtSigned(saldo)}</div>
       </div>
       ${incluiFixos ? `<div class="rm-row"><span>Saldo inicial do mês</span><span style="color:var(--green)">${fmt(caixaM)}</span></div>` : ''}
-      <div class="rm-row"><span>Entradas</span><span style="color:var(--in)">${fmt(tG)} <small style="color:var(--text3)">(${ganhos.length})</small>${cm.selG}</span></div>
+      <div class="rm-row"><span>Entrou</span><span style="color:var(--in)">${fmt(tG)} <small style="color:var(--text3)">(${ganhos.length})</small>${cm.selG}</span></div>
       <div class="rm-row"><span>Gastos do dia a dia</span><span style="color:var(--red)">${fmt(tDiario)} <small style="color:var(--text3)">(${gastos.length})</small>${cm.selD}</span></div>
       ${incluiFixos ? `<div class="rm-row"><span>Contas pagas</span><span style="color:var(--orange)">${fmt(tFixo)}</span></div>` : ''}
     </div>`;
@@ -5241,7 +5245,9 @@ function renderResumoGrupo(){
   const nomeAlvo = soEu ? ((membrosAlvo[0]||{}).nome || 'Você') : 'Todos';
   if(subGrupo) subGrupo.textContent       = nomeAlvo + ' · ' + getMesAtivo() + legendaComparacao(cg.ant.nGanhos > 0);
 
-  const saldoGrupo = r2(totalGrupoCaixa + totalGrupoGanho - totalGrupoDiario - totalGrupoFixo);
+  // Saldo total e Comprometido: os mesmos números do Início (dinheiroDaTela)
+  const dinG = dinheiroDaTela(soEu ? membroAtivo : 'todos');
+  const saldoGrupo = dinG.saldoTotal;
   document.getElementById('rg-ganho').innerHTML       = fmt(totalGrupoGanho) + cg.selG;
   document.getElementById('rg-gasto-diario').innerHTML = fmt(totalGrupoDiario) + cg.selD;
   document.getElementById('rg-fixo').textContent       = fmt(totalGrupoFixo);
@@ -5249,15 +5255,15 @@ function renderResumoGrupo(){
   document.getElementById('rg-saldo').textContent      = fmtSigned(saldoGrupo);
   document.getElementById('rg-saldo').style.color      = saldoGrupo>=0?'var(--green)':'var(--red)';
   renderBarraBalanco('rg-barra-grupo', totalGrupoGanho, totalGrupoDiario+totalGrupoFixo);
-  const fixosPendG = incluiFixos ? _somaV(filtrarMes(_dados.fixos).filter(f=>alvoIds.includes(f.pid) && !f.pago && !fixoPausado(f))) : 0;
+  const fixosPendG = incluiFixos ? dinG.comprometido : 0;
   const linha = (rot, val, cor) => `<div class="balanco-row"><span style="color:var(--text2)">${rot}</span><span style="color:${cor};font-weight:600">${val}</span></div>`;
   document.getElementById('rg-detalhe').innerHTML = `<div class="card-title">De onde veio e para onde foi</div>
     ${linha('Saldo inicial do mês', fmt(totalGrupoCaixa), 'var(--green)')}
-    ${linha('Entradas', fmt(totalGrupoGanho) + cg.selG, 'var(--in)')}
+    ${linha('Entrou', fmt(totalGrupoGanho) + cg.selG, 'var(--in)')}
     ${linha('Gastos do dia a dia', fmt(totalGrupoDiario) + cg.selD, 'var(--red)')}
     ${incluiFixos ? linha('Contas pagas', fmt(totalGrupoFixo), 'var(--orange)') : ''}
-    ${incluiFixos && fixosPendG > 0 ? linha('Contas ainda a pagar', fmt(fixosPendG), 'var(--text3)') : ''}
-    <div class="balanco-row-total"><span>Saldo do mês</span><span style="color:${saldoGrupo>=0?'var(--green)':'var(--red)'}">${fmtSigned(saldoGrupo)}</span></div>`;
+    <div class="balanco-row-total"><span>Saldo total<small class="bal-expl">saldo inicial + entrou − saiu</small></span><span style="color:${saldoGrupo>=0?'var(--green)':'var(--red)'}">${fmtSigned(saldoGrupo)}</span></div>
+    ${incluiFixos && fixosPendG > 0 ? linha('Comprometido (contas a pagar)', fmt(fixosPendG), 'var(--text3)') : ''}`;
 
   // Esconde linha de fixos no Hoje/Semana
   const rowsFixo = document.querySelectorAll('#resumo-grupo .row-fixos');
@@ -5462,30 +5468,19 @@ function avisarLimiteCat(cat, valorNovo){
 function renderBarraBalanco(elId, ganhou, gastou){
   const el = document.getElementById(elId);
   if(!el) return;
-  const sobrou = ganhou - gastou;
-  const base = Math.max(ganhou, gastou, 1);
-  const pctG = Math.round(ganhou/base*100);
-  const pctS = Math.round(gastou/base*100);
-  const corSobrou = sobrou>=0 ? 'var(--green)' : 'var(--red)';
+  const sobrou = r2(ganhou - gastou);
+  const pct = ganhou > 0 ? gastou / ganhou * 100 : 0;
   el.innerHTML = `
-    <div class="balanco-visual">
-      <div class="bv-grid">
-        <div class="bv-item">
-          <div class="bv-label">💰 Ganhou</div>
-          <div class="bv-val" style="color:var(--in)">${fmt(ganhou)}</div>
-          <div class="bv-bar"><div class="bv-fill" style="width:${pctG}%;background:linear-gradient(90deg,var(--gold-light),var(--gold))"></div></div>
-        </div>
-        <div class="bv-item">
-          <div class="bv-label">💸 Gastou</div>
-          <div class="bv-val" style="color:var(--red)">${fmt(gastou)}</div>
-          <div class="bv-bar"><div class="bv-fill" style="width:${pctS}%;background:linear-gradient(90deg,#ff8585,var(--red))"></div></div>
-        </div>
+    <div class="card hcard">
+      <div class="tres">
+        <div><div class="k-l"><i style="background:var(--c-in)"></i>Entrou</div><div class="k-v">${fmt(ganhou)}</div></div>
+        <div><div class="k-l"><i style="background:var(--c-out)"></i>Saiu</div><div class="k-v">${fmt(gastou)}</div></div>
+        <div><div class="k-l">Sobrou</div><div class="k-v" style="color:${sobrou>=0?'var(--in)':'var(--red)'}">${fmtSigned(sobrou)}</div><div class="k-s">entrou − saiu</div></div>
       </div>
-      <div class="bv-sobrou" style="border-color:${corSobrou}44;background:${corSobrou}14">
-        <span>${sobrou>=0?'✅ Sobrou esse mês':'🚨 Faltou esse mês'}</span>
-        <strong style="color:${corSobrou}">${fmtSigned(sobrou)}</strong>
-      </div>
+      ${ganhou > 0 ? `<div class="barra-uso"><i data-k="${elId}" data-w="${Math.min(100, pct).toFixed(1)}"${pct>=90?' class="estourou"':''}></i></div>
+      <div class="uso-t">Saiu ${Math.round(pct)}% do que entrou</div>` : ''}
     </div>`;
+  animarBarras(el);
 }
 
 // ── PIZZA CHART ──────────────────────────────────────────────────────────
@@ -5700,13 +5695,15 @@ function renderHistorico(){
       ${h.aoVivo ? '' : `<button class="hist-del" onclick="delHistorico('${h._key}','${escapar(h.mes)}')">×</button>`}
       <div class="hist-mes">${h.mes}${h.atual ? ' <small style="color:var(--text3);font-weight:500">· em andamento</small>' : ''}</div>
       ${(typeof h.totalCaixa === 'number') ? `<div class="hist-row"><span>Saldo inicial do mês</span><span style="color:var(--green)">${fmt(h.totalCaixa)}</span></div>` : ''}
-      <div class="hist-row"><span>Renda total</span><span style="color:var(--in);font-weight:600">${fmt(h.totalGanho)}</span></div>
-      <div class="hist-row"><span>Gastos diários</span><span style="color:var(--red)">${fmt(h.totalGastoDiario||0)}</span></div>
-      <div class="hist-row"><span>Contas fixas pagas</span><span style="color:var(--orange)">${fmt(h.totalFixo||0)}</span></div>
-      <div class="hist-row"><span>Total gasto</span><span style="color:var(--red)">${fmt((h.totalGastoDiario||0)+(h.totalFixo||0))}</span></div>
-      <div class="hist-row hist-row-saldo"><span>Saldo final</span>
-        <span style="color:${h.saldo>=0?'var(--green)':'var(--red)'}; font-weight:700; font-size:17px">${fmtSigned(h.saldo)}</span>
-      </div>
+      <div class="hist-row"><span>Entrou</span><span style="color:var(--in);font-weight:600">${fmt(h.totalGanho)}</span></div>
+      <div class="hist-row"><span>Gastos do dia a dia</span><span style="color:var(--red)">${fmt(h.totalGastoDiario||0)}</span></div>
+      <div class="hist-row"><span>Contas pagas</span><span style="color:var(--orange)">${fmt(h.totalFixo||0)}</span></div>
+      <div class="hist-row"><span>Saiu</span><span style="color:var(--red)">${fmt((h.totalGastoDiario||0)+(h.totalFixo||0))}</span></div>
+      ${(()=>{ const sobrou = r2((h.totalGanho||0) - (h.totalGastoDiario||0) - (h.totalFixo||0));
+        const saldoDif = typeof h.saldo === 'number' && Math.abs(h.saldo - sobrou) >= 0.005;
+        return `<div class="hist-row hist-row-saldo"><span>Sobrou <small style="color:var(--text3);font-weight:500">entrou − saiu</small></span>
+        <span style="color:${sobrou>=0?'var(--green)':'var(--red)'}; font-weight:700; font-size:17px">${fmtSigned(sobrou)}</span></div>
+        ${saldoDif ? `<div class="hist-row"><span>Saldo total <small style="color:var(--text3)">com o saldo inicial</small></span><span style="font-weight:700;color:${h.saldo>=0?'var(--text)':'var(--red)'}">${fmtSigned(h.saldo)}</span></div>` : ''}`; })()}
       <button class="hist-detalhe-btn" onclick="toggleHistDetalhe('${h._slug}')" style="width:100%;margin-top:10px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--gold);font-size:13px;font-weight:600;padding:10px;cursor:pointer;font-family:'Inter',sans-serif">📊 Ver gastos por categoria</button>
       <div id="hist-pizza-${h._slug}" style="display:none;margin-top:8px"></div>
     </div>`).join('');
@@ -8249,6 +8246,8 @@ html[data-theme="light"]{
 .cat-bar{height:6px;border-radius:4px;background:var(--surface3);margin-top:5px;overflow:hidden}
 .cat-bar i{display:block;height:100%;border-radius:4px;width:0;transition:width .7s cubic-bezier(.2,.8,.2,1)}
 .cat-p{font-size:11.5px;font-weight:700;color:var(--text3);width:34px;text-align:right;flex-shrink:0}
+.bal-expl{display:block;font-size:11px;font-weight:500;color:var(--text3);margin-top:1px}
+#sec-resumo .barra-uso i.estourou,#sec-meu .barra-uso i.estourou{background:var(--red)}
 /* valores escondidos */
 html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
 @media (prefers-reduced-motion: reduce){
@@ -8599,7 +8598,7 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
             <span style="color:var(--green);font-weight:600" id="rs-caixa">R$ 0</span>
           </div>
           <div class="balanco-row">
-            <span style="color:var(--text2)">Entradas</span>
+            <span style="color:var(--text2)">Entrou</span>
             <span style="color:var(--in);font-weight:600" id="rs-entradas">R$ 0</span>
           </div>
           <div class="balanco-row">
@@ -8607,20 +8606,21 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
             <span class="val-out" id="rs-gasto-diario">R$ 0</span>
           </div>
           <div class="balanco-row">
-            <span style="color:var(--text2)">Contas fixas pagas</span>
+            <span style="color:var(--text2)">Contas pagas</span>
             <span style="color:var(--orange);font-size:14px;font-weight:600" id="rs-fixo-pago">R$ 0</span>
           </div>
-          <div class="balanco-row">
-            <span style="color:var(--text2)">Fixos a pagar ainda</span>
-            <span style="color:var(--text3);font-size:14px;font-weight:600" id="rs-fixo-pend">R$ 0</span>
-          </div>
-          <div class="balanco-row-total">
-            <span>Total gasto</span>
+          <!-- "Total gasto" já é o "Saiu" do cartão de cima: fica escondido (o JS ainda escreve nele) -->
+          <div class="balanco-row-total" style="display:none">
+            <span>Saiu</span>
             <span class="val-out" id="rs-total-gasto">R$ 0</span>
           </div>
           <div class="balanco-row-total" id="rs-saldo-mes-wrap">
-            <span id="rs-saldo-label">Saldo real do mês</span>
+            <span><span id="rs-saldo-label">Saldo total</span><small class="bal-expl">saldo inicial + entrou − saiu</small></span>
             <span id="rs-saldo">R$ 0</span>
+          </div>
+          <div class="balanco-row" id="rs-fixo-pend-wrap">
+            <span style="color:var(--text2)">Comprometido (contas a pagar)</span>
+            <span style="color:var(--text3);font-size:14px;font-weight:600" id="rs-fixo-pend">R$ 0</span>
           </div>
         </div>
 
