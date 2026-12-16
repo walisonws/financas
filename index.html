@@ -902,7 +902,8 @@ window.enviarLogin = async function(){
   if(!email || !senha){ showToast('Preencha e-mail e senha!','error'); return; }
   if(_loginModo !== 'entrar' && senha !== senha2){ showToast('As duas senhas não estão iguais','error'); return; }
   const btn = document.getElementById('btn-login');
-  btn.disabled = true;
+  const textoBtn = btn.textContent;
+  btn.disabled = true; btn.textContent = _loginModo === 'entrar' ? 'Entrando…' : 'Criando conta…';
   try{
     let cred;
     if(_loginModo === 'entrar') cred = await signInWithEmailAndPassword(auth, email, senha);
@@ -912,7 +913,7 @@ window.enviarLogin = async function(){
   }catch(e){
     console.warn(e);
     showToast(erroLogin(e),'error');
-  }finally{ btn.disabled = false; }
+  }finally{ btn.disabled = false; btn.textContent = textoBtn; }
 }
 
 window.esqueciSenha = async function(){
@@ -926,20 +927,26 @@ window.esqueciSenha = async function(){
 
 window.selecionarModo = function(modo){
   // 'codigo' = quem já usava o app só com o código (individual ou casal)
-  const codigo = modo === 'codigo';
+  // 'convite' = quem recebeu o código de outra pessoa (nome e código no mesmo quadro)
+  const convite = modo === 'convite';
+  const codigo = modo === 'codigo' || convite;
   modoApp = codigo ? 'grupo' : modo;
   showScreen('tela-cadastro');
-  document.getElementById('titulo-cadastro').textContent = codigo ? 'Voltar para minha conta' : 'Criar conta';
-  document.getElementById('subtitulo-cadastro').textContent = codigo
-    ? 'Digite seu nome e o código que você usava'
+  const quadro1 = document.querySelector('#tela-cadastro .cad-card'), boxCod = document.getElementById('box-codigo-grupo');
+  if(convite){ quadro1.appendChild(boxCod); boxCod.classList.add('dentro'); }
+  else if(boxCod.classList.contains('dentro')){ quadro1.after(boxCod); boxCod.classList.remove('dentro'); }
+  document.getElementById('titulo-cadastro').textContent = convite ? 'Entrar numa conta' : codigo ? 'Voltar para minha conta' : 'Criar conta';
+  document.getElementById('subtitulo-cadastro').textContent = convite
+    ? 'Digite seu nome e o código que te mandaram'
+    : codigo ? 'Digite seu nome e o código que você usava'
     : modo==='solo' ? 'Crie sua conta pessoal' : 'Crie ou entre em um grupo';
   document.getElementById('box-codigo-grupo').style.display      = modo==='solo' ? 'none' : 'block';
   document.getElementById('box-criar-grupo').style.display       = modo==='grupo' ? 'block' : 'none';
   document.getElementById('btn-solo-entrar').style.display       = modo==='solo' ? 'block' : 'none';
   document.getElementById('box-recuperar-solo').style.display    = modo==='solo' ? 'block' : 'none';
   document.getElementById('box-codigo-solo').style.display = 'none';
-  document.getElementById('lbl-codigo-grupo').textContent = codigo ? 'Seu código' : 'Já tem um código?';
-  document.getElementById('btn-entrar-grupo').textContent = codigo ? 'Entrar na minha conta' : 'Entrar no grupo';
+  document.getElementById('lbl-codigo-grupo').textContent = convite ? 'Código que te mandaram' : codigo ? 'Seu código' : 'Já tem um código?';
+  document.getElementById('btn-entrar-grupo').textContent = convite ? 'Entrar na conta' : codigo ? 'Entrar na minha conta' : 'Entrar no grupo';
 }
 
 // Cria uma conta nova (solo ou grupo) com 30 dias de teste grátis.
@@ -962,7 +969,20 @@ async function enviarBoasVindas(){
   catch(e){ console.warn('boas-vindas', e); return false; }
 }
 
-window.entrarSolo = async function(){
+// Trava o botão contra toque duplo: mostra o texto de espera e só libera quando termina.
+function comTrava(btnId, txt, fn){
+  let em = false;
+  return async function(...a){
+    if(em) return;
+    em = true;
+    const b = document.getElementById(btnId), antes = b && b.textContent;
+    if(b){ b.disabled = true; b.textContent = txt; }
+    try{ return await fn(...a); }
+    finally{ em = false; if(b){ b.disabled = false; b.textContent = antes; } }
+  };
+}
+
+window.entrarSolo = comTrava('btn-solo-entrar','Criando…', async function(){
   const nome = document.getElementById('inp-nome').value.trim();
   if(!nome){ showToast('Digite seu nome!','error'); return; }
   if(!temLoginEmail()){ abrirLogin('criar'); return; }
@@ -973,10 +993,10 @@ window.entrarSolo = async function(){
   document.getElementById('box-recuperar-solo').style.display = 'none';
   document.getElementById('codigo-solo-gerado').textContent = grupoCode;
   document.getElementById('box-codigo-solo').style.display = 'block';
-}
+})
 
 // Conta antiga individual: entrar digitando o código.
-window.recuperarSolo = async function(){
+window.recuperarSolo = comTrava('btn-recuperar-solo','Entrando…', async function(){
   // Códigos individuais começam com "solo_" minúsculo (o resto é maiúsculo)
   const txt = document.getElementById('inp-codigo-solo').value.trim();
   if(!txt){ showToast('Digite seu código!','error'); return; }
@@ -998,9 +1018,9 @@ window.recuperarSolo = async function(){
   await vincularConta(codigo, 'p1', m1.nome || 'Você', 'solo');
   showToast('Bem-vindo de volta, '+meuNome+'!');
   iniciarApp();
-}
+})
 
-window.criarGrupo = async function(){
+window.criarGrupo = comTrava('btn-criar-grupo','Criando…', async function(){
   const nome = document.getElementById('inp-nome').value.trim();
   if(!nome){ showToast('Digite seu nome!','error'); return; }
   if(!temLoginEmail()){ abrirLogin('criar'); return; }
@@ -1008,11 +1028,13 @@ window.criarGrupo = async function(){
   try{ await criarConta(code, 'grupo', nome); }
   catch(e){ console.warn(e); showToast('Não deu pra criar o grupo. Confira a internet.','error'); return; }
   document.getElementById('codigo-gerado').textContent = grupoCode;
+  document.getElementById('btn-criar-grupo').style.display = 'none';
+  document.getElementById('box-codigo-grupo').style.display = 'none';
   document.getElementById('box-codigo-exibido').style.display = 'block';
   document.getElementById('btn-entrar-app').style.display = 'block';
-}
+})
 
-window.entrarGrupo = async function(){
+window.entrarGrupo = comTrava('btn-entrar-grupo','Entrando…', async function(){
   const nome   = document.getElementById('inp-nome').value.trim();
   const txtCod = document.getElementById('inp-codigo').value.trim();
   // Código de conta individual ("solo_...") vai pelo caminho da conta individual
@@ -1060,10 +1082,12 @@ window.entrarGrupo = async function(){
     while(existentes.has('p'+n)) n++;
     perfil = 'p'+n;
     await set(ref(db,`grupos/${codigo}/membros/${perfil}`),{nome, cor:cores[(n-1)%cores.length], ts:Date.now()});
+    const dono = ((membrosAtuais.p1 || Object.values(membrosAtuais)[0] || {}).nome || '').trim();
+    setTimeout(()=>showToast(dono ? `Você entrou na conta de ${dono}!` : 'Você entrou na conta!'), 900);
   }
   await vincularConta(codigo, perfil, nomeFinal, info.modo || 'grupo');
   iniciarApp();
-}
+})
 
 window.irParaApp = function(){
   // Marca que precisa mostrar boas-vindas após carregar dados
@@ -2459,7 +2483,8 @@ window.fecharModalCaixa = function(){ _caixaEditPid = null; _fecharOverlay('moda
 window.confirmarCaixa = async function(){
   const val = parseFloat(document.getElementById('modal-caixa-valor').value) || 0;
   const pid = _caixaEditPid || meuPerfil;
-  await setCaixa(pid, val);
+  if(!_travar('caixa')) return;
+  _gravarSemEsperar(setCaixa(pid, val));
   fecharModalCaixa();
   showToast('Saldo inicial salvo!');
 }
@@ -2587,10 +2612,11 @@ window.trocarEmojiCofre = function(){ escolherEmoji(e=>{ _cofreEmoji=e; document
 window.salvarCofrinho = async function(){
   const nome = (document.getElementById('modal-cofre-nome').value||'').trim() || 'Meu cofrinho';
   const alvo = _cofreAlvoCents/100;
-  if(alvo<=0){ showToast('Defina um valor de meta','error'); return; }
+  if(alvo<=0){ erroCampo(document.querySelector('#modal-cofre-cfg .numpad-display'), 'Defina um valor de meta'); return; }
+  if(!_travar('cofrinho')) return;
   // update (e não set): só mexe em nome/emoji/meta. Assim não regrava um valor
   // guardado desatualizado por cima de um depósito feito no outro celular.
-  await update(ref(db,`grupos/${grupoCode}/cofrinho`), {nome, emoji:_cofreEmoji, alvo});
+  _gravarSemEsperar(update(ref(db,`grupos/${grupoCode}/cofrinho`), {nome, emoji:_cofreEmoji, alvo}));
   fecharCofreCfg();
   showToast('Cofrinho salvo! 🐷');
 };
@@ -2669,7 +2695,7 @@ let _cofreSalvando = false;
 window.confirmarCofreDeposito = async function(){
   if(_cofreSalvando) return; // evita toque duplo gravar duas vezes
   const val = Math.round(_cofreCents)/100;
-  if(val<=0){ showToast('Digite o valor','error'); return; }
+  if(val<=0){ erroCampo(document.querySelector('#modal-cofre-dep .numpad-display'), 'Digite o valor'); return; }
   const modo = _cofreModo;
   const pid  = (membros.length > 1) ? _cofreQuem : meuPerfil;
   if(!pid){ showToast('Escolha de quem é o dinheiro','error'); return; }
@@ -3913,11 +3939,11 @@ let _resSalvando = false;
 window.salvarReserva = async function(){
   if(_resSalvando) return;
   const val = Math.round(parseBR(document.getElementById('res-valor').value)*100)/100;
-  if(!(val > 0)){ showToast('Digite o valor','error'); return; }
+  if(!(val > 0)){ erroCampo(document.getElementById('res-valor'), 'Digite o valor'); return; }
   _resSalvando = true;
   try{
     const erro = await moverReserva(_resTipo, meuPerfil, _resModo==='guardar' ? val : -val);
-    if(erro){ showToast(erro,'error'); return; }
+    if(erro){ erroCampo(document.getElementById('res-valor'), erro); return; }
     fecharReserva(); haptic(40);
     showToast(_resModo==='guardar' ? `Guardado ${fmt(val)} ${RESERVAS[_resTipo].emoji}` : `Tirou ${fmt(val)} de ${RESERVAS[_resTipo].nome.toLowerCase()}`);
   }catch(e){ console.error(e); showToast('Não deu pra salvar. Confira a internet e tente de novo.','error'); }
@@ -4065,11 +4091,12 @@ window.salvarPlano = async function(){
   const cs = _planoModo==='dia' ? 1e4 : 100, ex = id => Math.round((_planoLer(id)||0)*cs)/cs;
   const vMeta  = ex('plano-meta');
   const vGasto = ex('plano-gasto');
-  if(!(vMeta > 0)){ showToast(_planoModo==='dia' ? 'Diga quanto quer faturar por dia' : 'Diga quanto quer faturar no mês','error'); return; }
+  if(!(vMeta > 0)){ erroCampo(document.getElementById('plano-meta'), _planoModo==='dia' ? 'Diga quanto quer faturar por dia' : 'Diga quanto quer faturar no mês'); return; }
+  if(!_travar('plano')) return;
   const dados = _planoModo==='dia'
     ? { modo:'dia', metaDia:vMeta, gastoDiaFixo:vGasto, guardarPct:_planoPct, dias:_planoDias }
     : { modo:'mes', metaEntrada:vMeta, gastoDia:vGasto, guardarPct:_planoPct, dias:_planoDias };
-  await set(ref(db,`grupos/${grupoCode}/planoDia/${meuPerfil}`), dados);
+  _gravarSemEsperar(set(ref(db,`grupos/${grupoCode}/planoDia/${meuPerfil}`), dados));
   fecharPlano(); haptic(30);
   showToast('Plano salvo! 🎯');
 };
@@ -4413,23 +4440,26 @@ window.fecharModalCat = function(){ _catEdit = null; _fecharOverlay('modal-cat')
 
 window.salvarCategoria = async function(){
   const nome = (document.getElementById('modal-cat-nome').value || '').trim();
-  if(!nome){ showToast('Digite o nome da categoria','error'); return; }
+  if(!nome){ erroCampo(document.getElementById('modal-cat-nome'), 'Digite o nome da categoria'); return; }
   const all = getAllCats();
 
   if(!_catEdit){
-    if(all[nome]){ showToast('Já existe categoria com esse nome','error'); return; }
-    await push(ref(db,`grupos/${grupoCode}/categorias`),{nome, emoji:_catEmoji, color:_catColor});
+    if(all[nome]){ erroCampo(document.getElementById('modal-cat-nome'), 'Já existe categoria com esse nome'); return; }
+    if(!_travar('categoria')) return;
+    _gravarSemEsperar(push(ref(db,`grupos/${grupoCode}/categorias`),{nome, emoji:_catEmoji, color:_catColor}));
     if(_catOrigem === 'tx'){ _modalCat = nome; _catTocadaManual = true; renderModalCats(); }
     else if(_catOrigem === 'fixo'){ _fixoCat = nome; _fixoCatManual = true; _fixoCatAberta = false; renderModalCatsFixo(); }
     showToast('Categoria criada!');
   } else if(_catEdit.custom){
     const nomeAntigo = _catEdit.nome;
-    if(nome !== nomeAntigo && all[nome]){ showToast('Já existe categoria com esse nome','error'); return; }
-    await update(ref(db,`grupos/${grupoCode}/categorias/${_catEdit._key}`),{nome, emoji:_catEmoji, color:_catColor});
-    if(nome !== nomeAntigo) await migrarNomeCategoria(nomeAntigo, nome);
+    if(nome !== nomeAntigo && all[nome]){ erroCampo(document.getElementById('modal-cat-nome'), 'Já existe categoria com esse nome'); return; }
+    if(!_travar('categoria')) return;
+    _gravarSemEsperar(update(ref(db,`grupos/${grupoCode}/categorias/${_catEdit._key}`),{nome, emoji:_catEmoji, color:_catColor}));
+    if(nome !== nomeAntigo) _gravarSemEsperar(migrarNomeCategoria(nomeAntigo, nome));
     showToast('Categoria atualizada!');
   } else {
-    await update(ref(db,`grupos/${grupoCode}/categoriasMeta/${_catEdit.nome}`),{emoji:_catEmoji, color:_catColor});
+    if(!_travar('categoria')) return;
+    _gravarSemEsperar(update(ref(db,`grupos/${grupoCode}/categoriasMeta/${_catEdit.nome}`),{emoji:_catEmoji, color:_catColor}));
     showToast('Emoji atualizado!');
   }
   fecharModalCat();
@@ -4508,6 +4538,9 @@ function _gravarSemEsperar(p){
   Promise.resolve(p).catch(e=>{ console.warn(e); showToast('Não deu pra salvar. Confira a internet e tente de novo.','error'); });
   return p;
 }
+// Trava curta contra toque duplo nas janelas (a janela fecha na hora; a gravação segue por trás)
+const _travas = {};
+function _travar(k, ms=800){ if(_travas[k]) return false; _travas[k] = 1; setTimeout(()=>{ delete _travas[k]; }, ms); return true; }
 let _salvandoTx = false;
 let _dupEntradaOk = false;              // a pessoa confirmou lançar de novo uma entrada igual
 window.confirmarModal = async function(){
@@ -4563,8 +4596,8 @@ window.confirmarModal = async function(){
       + (_ehHoje(ts) && !_dados.ganhos.some(g=>g._key===novoRef?.key) ? val : 0); // ainda não chegou do banco
     const saiuHj   = _somaV(_dados.gastos.filter(g=>g.pid===meuPerfil && _ehHoje(g.ts)));
     const noVermelho = _ehHoje(ts) && saiuHj > entrouHj;
-    if(noVermelho) showToast(`Dia fechado no vermelho: saiu ${fmt(saiuHj-entrouHj)} a mais do que entrou`, 'error');
-    else { showToast(_modoDia ? (xpGanho ? `Dia fechado! +${xpGanho} XP 💰` : 'Dia fechado! 💰') : (_modalDataTs ? 'Entrada lançada (data passada)! 💰' : 'Entrada lançada! 💰')); if(_modoDia) soltarConfete(); }
+    if(noVermelho && _modoDia) showToast(`Dia fechado no vermelho: saiu ${fmt(saiuHj-entrouHj)} a mais do que entrou`, 'error');
+    else { showToast(_modoDia ? (xpGanho ? `Dia fechado! +${xpGanho} XP 💰` : 'Dia fechado! 💰') : (_modalDataTs ? 'Entrada lançada (data passada)! 💰' : 'Entrada lançada! 💰')); if(_modoDia) soltarConfete(); if(noVermelho) setTimeout(()=>showToast(`Hoje saiu ${fmt(saiuHj-entrouHj)} a mais do que entrou`,'warn'), 1800); }
     if(_ehHoje(ts) && !noVermelho) sugerirGuardar(val);
     if(_modoDia && 'Notification' in window && Notification.permission==='default') setTimeout(()=>solicitarNotificacoes(), 1500);
   } else {
@@ -4952,7 +4985,9 @@ window.confirmarFixo = async function(){
   const nome = document.getElementById('modal-fixo-nome').value.trim();
   const val  = r2(parseFloat(document.getElementById('modal-fixo-valor').value));
   const dia  = parseInt(document.getElementById('modal-fixo-dia').value) || null;
-  if(!nome || !val || val<=0){ showToast('Preencha nome e valor','error'); return; }
+  if(!nome){ erroCampo(document.getElementById('modal-fixo-nome'), 'Digite o nome da conta'); return; }
+  if(!val || val<=0){ erroCampo(document.getElementById('numpad-fixo-display'), 'Digite o valor'); return; }
+  if(!_travar('fixo')) return;
 
   if(_editFixoKey){
     const f = (_dados.fixos||[]).find(x=>x._key===_editFixoKey);
@@ -4968,11 +5003,11 @@ window.confirmarFixo = async function(){
       (_dados.fixos||[]).filter(x=>x._key!==f._key && x.parc && x.parc.id===f.parc.id && !x.pago && mesParaIndice(x.mes) > idx)
         .forEach(x=>{ ups[`${x._key}/nome`] = nome; ups[`${x._key}/dia`] = dia; ups[`${x._key}/cat`] = _fixoCat; prox++; });
     }
-    await update(ref(db,`grupos/${grupoCode}/fixos`), ups);
+    _gravarSemEsperar(update(ref(db,`grupos/${grupoCode}/fixos`), ups));
     showToast(prox ? `Conta atualizada (e as próximas ${prox} parcelas)` : 'Conta atualizada!');
   } else if(document.getElementById('parc-on').checked){
     const pl = calcParcelas(val);
-    if(pl.erro){ showToast(pl.erro,'error'); return; }
+    if(pl.erro){ erroCampo(document.getElementById(pl.erro==='Digite o valor' ? 'numpad-fixo-display' : 'parc-total'), pl.erro); return; }
     const pidFixo = (modoApp !== 'solo' && membroAtivo && membroAtivo !== 'todos') ? membroAtivo : meuPerfil;
     const id = push(ref(db,`grupos/${grupoCode}/fixos`)).key;
     const novos = {};
@@ -4982,14 +5017,14 @@ window.confirmarFixo = async function(){
         mes:mesDeIndice(p.idx), ts:Date.now(), parc:{ n:p.n, t:pl.total, id }
       };
     });
-    await update(ref(db,`grupos/${grupoCode}/fixos`), novos);
+    _gravarSemEsperar(update(ref(db,`grupos/${grupoCode}/fixos`), novos));
     showToast(`${pl.lista.length} parcela${pl.lista.length>1?'s':''} lançada${pl.lista.length>1?'s':''}! 💳`);
   } else {
     const pidFixo = (modoApp !== 'solo' && membroAtivo && membroAtivo !== 'todos') ? membroAtivo : meuPerfil;
-    await push(ref(db,`grupos/${grupoCode}/fixos`),{
+    _gravarSemEsperar(push(ref(db,`grupos/${grupoCode}/fixos`),{
       pid:pidFixo, nome, valor:val, dia, cat:_fixoCat, pago:false,
       mes:getMesAtivo(), ts:Date.now()
-    });
+    }));
     showToast('Conta adicionada!');
   }
   fecharModalFixo();
@@ -5407,10 +5442,11 @@ window.selecionarLimiteCat = function(cat){
 };
 window.fecharLimiteCat = function(){ _fecharOverlay('modal-limite'); };
 window.salvarLimiteCat = async function(){
-  if(!_limiteCatSel){ showToast('Escolha a categoria','error'); return; }
+  if(!_limiteCatSel){ erroCampo(document.getElementById('lim-cats'), 'Escolha a categoria'); return; }
   const v = parseBR(document.getElementById('lim-valor').value);   // "1.5" = 1,50 (antes virava 15)
-  if(!(v > 0)){ showToast('Digite o valor','error'); return; }
-  await set(ref(db,`grupos/${grupoCode}/limitesCat/${chaveLimite(_limiteCatSel)}`), { cat:_limiteCatSel, valor:Math.round(v*100)/100 });
+  if(!(v > 0)){ erroCampo(document.getElementById('lim-valor'), 'Digite o valor'); return; }
+  if(!_travar('limite')) return;
+  _gravarSemEsperar(set(ref(db,`grupos/${grupoCode}/limitesCat/${chaveLimite(_limiteCatSel)}`), { cat:_limiteCatSel, valor:Math.round(v*100)/100 }));
   fecharLimiteCat();
   showToast('Limite salvo! 🎯');
 };
@@ -6042,7 +6078,7 @@ const _diaValido = v => { const n = parseInt(String(v).trim(),10); return n>=1 &
 window.salvarDAS = async function(){
   const valor = parseBR(document.getElementById('das-valor').value);
   const dia = _diaValido(document.getElementById('das-dia').value) || 20;
-  if(!(valor>0)){ showToast('Digite o valor do DAS','error'); return; }
+  if(!(valor>0)){ erroCampo(document.getElementById('das-valor'), 'Digite o valor'); return; }
   const jaTinha = !!(meuLemb().das||{}).valor;
   await salvarLemb({ das:{ valor, dia } });
   showToast(jaTinha ? 'DAS atualizado' : 'Aviso do DAS ligado! 🧾');
@@ -6052,7 +6088,7 @@ window.desligarDAS = async function(){ await salvarLemb({ das:null }); showToast
 window.salvarCartao = async function(){
   const fecha = _diaValido(document.getElementById('cartao-fecha').value);
   const vence = _diaValido(document.getElementById('cartao-vence').value);
-  if(!fecha || !vence){ showToast('Digite o dia que fecha e o dia que vence (1 a 31)','error'); return; }
+  if(!fecha || !vence){ erroCampo(document.getElementById(!fecha ? 'cartao-fecha' : 'cartao-vence'), 'Digite um dia de 1 a 31'); return; }
   await salvarLemb({ cartao:{ fecha, vence } });
   showToast('Cartão salvo! Veja na aba Contas 💳');
   renderConfigLembretes();
@@ -6317,7 +6353,7 @@ window.compartilharResumo = async function(){
 }
 
 window.compartilharCodigoTexto = async function(codigo){
-  const texto = `Meu código do Provifin: *${codigo}*\nAcesse: https://walisonws.github.io/financas/`;
+  const texto = `Meu código do Provifin: *${codigo}*\n\nPara entrar na minha conta:\n1) Abra o link: https://walisonws.github.io/financas/\n2) Crie seu e-mail e senha\n3) Toque em "Recebi um código" e digite o código acima`;
   if(navigator.share){
     try{ await navigator.share({title:'Provifin', text:texto}); return; }catch(e){}
   }
@@ -6874,6 +6910,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .login-troca a{color:var(--gold);font-weight:700;cursor:pointer;text-decoration:underline;margin-left:4px;}
 .cad-titulo{font-family:var(--fonte-marca);font-size:25px;font-weight:700;margin-bottom:6px;color:var(--text);}
 .cad-sub{font-size:14px;color:var(--text2);margin-bottom:32px;text-align:center;}
+.cad-card.dentro{background:none;border:0;padding:0;margin:0;max-width:none}
 .cad-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;width:100%;max-width:360px;margin-bottom:12px;}
 .cad-label{font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:8px;}
 .inp{
@@ -6883,13 +6920,14 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 }
 .inp:focus{border-color:var(--gold);}
 .inp::placeholder{color:var(--text3);}
+.btn:disabled{opacity:.6;cursor:default}
 .btn{width:100%;border:none;border-radius:var(--radius-sm);padding:14px;font-size:15px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;transition:opacity 0.2s;}
 .btn:active{opacity:0.8;}
 .btn-gold{background:linear-gradient(135deg,var(--gold-light),var(--gold));color:#fff;font-weight:700;}
 .btn-green{background:var(--green);color:#020d05;font-weight:700;}
 .btn-ghost{background:var(--surface2);color:var(--text2);}
 .codigo-box{background:var(--surface2);border-radius:var(--radius-sm);padding:16px;text-align:center;margin:12px 0;border:1px solid var(--gold-border);}
-.codigo-val{font-family:'Inter',sans-serif;font-size:30px;font-weight:800;letter-spacing:8px;color:var(--gold);}
+.codigo-val{font-family:'Inter',sans-serif;font-size:22px;font-weight:800;letter-spacing:3px;word-break:break-all;color:var(--gold);}
 .codigo-hint{font-size:12px;color:var(--text3);margin-top:6px;}
 #box-codigo-exibido{display:none;}
 #btn-entrar-app{display:none;margin-top:4px;}
@@ -8307,6 +8345,11 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
       <div class="modo-label">Casal / Família</div>
       <div class="modo-desc">Juntos no controle</div>
     </div>
+    <div class="modo-card" style="grid-column:1/-1" onclick="selecionarModo('convite')">
+      <div class="modo-icon">🎟️</div>
+      <div class="modo-label">Recebi um código</div>
+      <div class="modo-desc">Alguém me convidou para a conta dele</div>
+    </div>
   </div>
   <button class="btn btn-ghost" style="max-width:360px;width:100%;margin-top:14px" onclick="selecionarModo('codigo')">🔑 Já usava o app? Entrar com meu código</button>
   <div class="login-troca">Entrou com o e-mail errado? <a onclick="sairDoLogin()">Sair</a></div>
@@ -8365,9 +8408,10 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
 
     <!-- Grupo: criar -->
     <div id="box-criar-grupo" style="display:none">
-      <button class="btn btn-gold" onclick="criarGrupo()">Criar grupo e gerar código</button>
+      <button class="btn btn-gold" id="btn-criar-grupo" onclick="criarGrupo()">Criar grupo e gerar código</button>
       <div id="box-codigo-exibido">
         <div class="codigo-box">
+          <div style="font-size:13px;color:var(--text);font-weight:700;margin-bottom:8px">🎉 Conta criada!</div>
           <div style="font-size:11px;color:var(--text3);margin-bottom:6px">Código do grupo</div>
           <div class="codigo-val" id="codigo-gerado"></div>
           <div class="codigo-hint">Compartilhe com as outras pessoas!</div>
@@ -8383,7 +8427,7 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
     <div class="cad-label" style="color:var(--text3)">Já tem uma conta?</div>
     <input class="inp" id="inp-codigo-solo" placeholder="Cole seu código aqui"
            style="letter-spacing:3px;text-transform:uppercase;"/>
-    <button class="btn btn-ghost" onclick="recuperarSolo()">Recuperar conta →</button>
+    <button class="btn btn-ghost" id="btn-recuperar-solo" onclick="recuperarSolo()">Recuperar conta →</button>
   </div>
 
   <!-- Grupo: entrar com código -->
