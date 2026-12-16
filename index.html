@@ -1499,7 +1499,7 @@ function renderTudo(){
   const sec = document.querySelector('.section.active');
   if(!sec) return;
   const id = sec.id.replace('sec-','');
-  if(id==='meu'){   renderMeu(); renderReservas(); renderCofrinho(); renderGuia(); renderSemanaCard(); renderDAS(); renderJornadaChip(); pedirEscolhaJogo(); }
+  if(id==='meu'){   renderMeu(); renderReservas(); renderCofrinho(); renderGuia(); renderSemanaCard(); renderDAS(); renderJornadaChip(); renderAvisosInteligentes(); pedirEscolhaJogo(); }
   if(document.getElementById('modal-jornada')?.classList.contains('show')) renderJornada();
   if(document.getElementById('modal-pessoa')?.classList.contains('show')) renderEntradasPessoa();
   conferirMedalhas();
@@ -2038,6 +2038,9 @@ function renderMeu(){
   // SWIPE-TO-DELETE nas movimentações
   attachSwipe('tx-lista');
 
+  // 3. AVISOS INTELIGENTES
+  renderAvisosInteligentes();
+
   // 9. METAS E GUARDADO
   renderMeta();
   renderMetasLimites();
@@ -2064,6 +2067,101 @@ function htmlAviso(tom, icone, titulo, sub, acao, onclick){
     <div style="min-width:0"><div class="av-t">${titulo}</div>${sub?`<div class="av-s">${sub}</div>`:''}${acao?`<span class="av-a">${acao}</span>`:''}</div></div>`;
 }
 function nomeDoMembroCurto(pid){ return ((membros.find(m=>m.id===pid)||{}).nome) || ''; }
+
+// ── AVISOS INTELIGENTES (só com dados reais; cada um só aparece quando a regra bate) ──
+// Ficam no mesmo trilho dos outros avisos, do mais urgente ao menos. No máximo 5 avisos no trilho:
+// os daqui só entram nas vagas que sobram (o "perto da meta do mês" não entra: já está no cartão Renda do mês).
+function avisosInteligentes(alvo, din){
+  const av = [];
+  const todos = alvo === 'todos';
+  const pidOk = p => todos || p === alvo;
+  const f0 = v => 'R$ ' + Math.round(Math.abs(v)).toLocaleString('pt-BR');
+  const rm = din.resumo;
+  // 🔴 Saldo no vermelho
+  if(din.saldoTotal < -0.004)
+    av.push({tom:'alerta', ic:'alerta', id:'saldo-neg', t:'Saldo no vermelho',
+      s:`Saiu ${f0(din.saldoTotal)} a mais do que tinha este mês. Segure os gastos até entrar mais dinheiro.`});
+  // 🟠 Limites por categoria acima de 70% (os limites são da conta toda)
+  const allCats = getAllCats();
+  const lims = Object.entries(_limitesCat||{}).filter(([,v])=>Number(v)>0)
+    .map(([cat, lim])=>{ const g = gastoCatMes(cat); return { cat, lim:Number(lim), g, uso:usoDoLimite(g, Number(lim)) }; })
+    .filter(x=>x.uso.pct >= 70).sort((a,b)=>b.uso.pct - a.uso.pct);
+  if(lims.length){
+    const x = lims[0], em = (allCats[x.cat]||{}).emoji || '📦';
+    const mais = lims.length > 1 ? ` (e mais ${lims.length-1} limite${lims.length>2?'s':''} perto do fim)` : '';
+    av.push({tom: x.uso.estourou ? 'alerta' : 'atencao', ic:'alerta', id:'lim-'+x.cat,
+      t: x.uso.estourou ? `${em} ${esc(x.cat)} estourou o limite` : `${em} ${esc(x.cat)} já usou ${x.uso.pct}% do limite`,
+      s: `${f0(x.g)} de ${f0(x.lim)}. ` + (x.uso.estourou ? `Passou ${f0(x.uso.passou)}.` : x.uso.chegou ? 'Chegou no limite.' : `Sobram ${f0(x.uso.sobra)} até o fim do mês.`) + mais,
+      a:'Ver limites ›', on:'abrirLimitesResumo()'});
+  }
+  // 🟠 Meta de gastos do mês acima de 70%
+  if(_metaMensal > 0 && ehMesAtualAtivo()){
+    const u = usoDoLimite(rm.totalGasto, _metaMensal);
+    if(u.pct >= 70) av.push({tom: u.estourou ? 'alerta' : 'atencao', ic:'alvo', id:'meta-gastos',
+      t: u.estourou ? 'Passou da meta de gastos do mês' : `Já usou ${u.pct}% da meta de gastos`,
+      s: `${f0(rm.totalGasto)} de ${f0(_metaMensal)}.` + (u.estourou ? ` Passou ${f0(u.passou)}.` : ` Sobram ${f0(u.sobra)}.`),
+      a:'Ver metas ›', on:'abrirLimitesResumo()'});
+  }
+  // 🟢/🟠 Gastos do dia a dia x mês passado ATÉ O MESMO DIA (só no mês de hoje, a partir do dia 5)
+  const hj = new Date();
+  if(ehMesAtualAtivo() && hj.getDate() >= 5){
+    const c = compMesAnterior();
+    const agora = totaisDoMes(getMesAtivo(), pidOk, c.ateDia).gasto;
+    const antes = totaisDoMes(c.label, pidOk, c.ateDia).gasto;
+    if(antes >= 50){
+      const pct = Math.round((agora - antes) / antes * 100);
+      const quando = `Até o dia ${c.ateDia}: ${f0(agora)} agora, ${f0(antes)} em ${c.nome.toLowerCase()}.`;
+      if(pct <= -10) av.push({tom:'bom', ic:'queda', id:'gastos-menos', t:`Gastos do dia a dia ${-pct}% menores que em ${c.nome.toLowerCase()}`, s:quando});
+      else if(pct >= 20) av.push({tom:'atencao', ic:'subida', id:'gastos-mais', t:`Gastos do dia a dia ${pct}% maiores que em ${c.nome.toLowerCase()}`, s:quando,
+        a:'Ver gastos ›', on:"abrirLancamentos('out')"});
+    }
+  }
+  // 🟣 Contas a pagar x o que entrou
+  if(din.comprometido > 0.004 && rm.totalGanho > 0.004 && ehMesAtualAtivo()){
+    const pct = Math.round(din.comprometido / rm.totalGanho * 100);
+    const nomes = filtrarMes(_dados.fixos).filter(f=>pidOk(f.pid) && f.pago!==true && !fixoPausado(f))
+      .sort((a,b)=>(parseInt(a.dia)||99)-(parseInt(b.dia)||99)).map(f=>esc(f.nome));
+    const lista = nomes.slice(0,2).join(' e ') + (nomes.length > 2 ? ` e mais ${nomes.length-2}` : '');
+    av.push({tom: pct > 100 ? 'atencao' : 'info', ic:'conta', id:'contas-entrou',
+      t: pct > 100 ? 'Contas a pagar passam do que entrou' : `Contas a pagar levam ${pct}% do que entrou`,
+      s: `${f0(din.comprometido)} ainda vencem este mês` + (lista ? `: ${lista}.` : '.'), a:'Ver contas ›', on:"showSection('fixos',2)"});
+  }
+  // 🟣 Parcelas dos próximos meses (o mesmo do Livre das dívidas)
+  const agoraI = mesParaIndice(getML());
+  const fut = (_dados.fixos||[]).filter(f=>f.parc && f.parc.id && pidOk(f.pid) && !fixoPausado(f) && !f.pago
+    && !_pendingDeletes.has(f._key) && mesParaIndice(f.mes) > agoraI);
+  if(fut.length && ehMesAtualAtivo()){
+    const total = _somaV(fut);
+    const ult = Math.max(...fut.map(f=>mesParaIndice(f.mes)));
+    const compras = {}; fut.forEach(f=>{ (compras[f.parc.id] = compras[f.parc.id] || []).push(f); });
+    const lista = Object.values(compras).sort((a,b)=>b.length-a.length);
+    const prim = lista[0];
+    const sub = lista.length === 1
+      ? `${esc(prim[0].nome)}: faltam ${prim.length} parcela${prim.length>1?'s':''} de ${f0(prim[0].valor)}. Livre em ${MESES[(ult+1)%12].toLowerCase()}.`
+      : `${lista.length} compras parceladas. Livre de todas em ${MESES[(ult+1)%12].toLowerCase()} de ${Math.floor((ult+1)/12)}.`;
+    av.push({tom:'info', ic:'conta', id:'parcelas', t:`Parcelas já comprometem ${f0(total)} dos próximos meses`, s:sub,
+      a:'Livre das dívidas ›', on:"showSection('fixos',2)"});
+  }
+  return av;
+}
+const _TOM_ORDEM = {alerta:0, atencao:1, info:2, bom:3};
+function renderAvisosInteligentes(){
+  const el = document.getElementById('avisos-inteligentes');
+  if(!el) return;
+  const target = membroAtivo || meuPerfil;
+  if(!target || (target!=='todos' && !membros.find(m=>m.id===target))){ el.innerHTML = ''; return; }
+  const alvo = target === 'todos' ? 'todos' : target;
+  // Vagas: 5 no total, contando os avisos que já existem (atrasadas, DAS, Comece por aqui, semana, lucro/repetidos)
+  const outros = [...document.getElementById('avisos-trilho').children]
+    .filter(c=>c !== el && c.id !== 'avisos-dots' && c.style.display!=='none' && c.innerHTML.trim()).length;
+  const lista = avisosInteligentes(alvo, dinheiroDaTela(alvo)).map((a,i)=>({...a, i}))
+    .sort((a,b)=>(_TOM_ORDEM[a.tom]-_TOM_ORDEM[b.tom]) || a.i-b.i);
+  // Problema (vermelho) sempre aparece; os outros só nas vagas que sobram
+  const vagas = Math.max(0, 5 - outros);
+  const mostra = lista.filter((a,i)=>a.tom==='alerta' || i < vagas);
+  const html = mostra.map(a=>htmlAviso(a.tom, a.ic, a.t, a.s, a.a, a.on).replace('<div class="aviso-n', `<div data-av="${esc(a.id)}" class="aviso-n`)).join('');
+  if(el.innerHTML !== html) el.innerHTML = html;
+}
 
 // ── DISPONÍVEL PARA GASTAR ──────────────────────────────────────────────────
 // Só mostra: os números são os de dinheiroDaTela (Saldo total − Comprometido − Reservado).
@@ -7985,6 +8083,7 @@ html[data-theme="light"]{
 @keyframes txEntra{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 /* 3. avisos em 4 tons */
 .avisos-grupo{display:contents}
+.avisos-trilho > .avisos-grupo > *{flex:0 0 100%;scroll-snap-align:start;margin:0 !important;min-width:0}
 .aviso-n{display:flex;gap:11px;align-items:flex-start;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px 13px;box-shadow:var(--sombra-card);cursor:default}
 .aviso-n[onclick]{cursor:pointer}
 .av-ic{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
@@ -8240,7 +8339,7 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
       <div class="avisos" id="avisos" style="display:none">
         <div class="avisos-trilho" id="avisos-trilho">
           <div id="alerta-vencimento" data-tom="alerta" style="display:none"></div>
-          <div id="avisos-inteligentes" class="avisos-grupo" style="display:none"></div>
+          <div id="avisos-inteligentes" class="avisos-grupo"></div>
           <div id="aviso-das" data-tom="atencao" style="display:none"></div>
           <div id="guia-inicio" data-tom="info" style="display:none"></div>
           <div id="resumo-semana" data-tom="info" style="display:none"></div>
