@@ -117,9 +117,16 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   Conta fixa: categoria recolhida ("Trocar ▾") e sugerida pelo nome (`catPorPalavra`), igual ao Gastei.
 - **Nível do mês pela renda (15/12/2026)**: o nível do Modo Jogo é da **temporada do mês** (recomeça dia 1). Cada pessoa diz
   quanto ganha por mês (`rendaJogo/{pid} = {renda, puxar}`, janela `modal-desafio`, `abrirDesafio`); sem isso o app estima pela
-  média dos últimos 3 meses (`rendaEstimadaDe`). Desafio = renda + 10/15/25% (`desafioDe`). XP (`xpDe`) = entrou/desafio × 1000
-  + 3 por dia anotado + 5 por meta do dia batida; níveis em `NIVEIS` (Mestre 900, Lenda 1100). Missão "Faça R$ X esta semana"
-  = desafio ÷ dias de trabalho do mês × dias de trabalho da semana. O cartão do jogo fica logo abaixo do saldo do mês.
+  média dos últimos 3 meses (`rendaEstimadaDe`). Desafio = renda + 10/15/25% (`desafioDe`). O cartão do jogo fica logo abaixo do saldo do mês.
+- **XP por ação (16/12/2026, substitui o XP pela renda)**: o valor que entra não dá XP. `xpDe` (calculado na hora, nada novo no
+  banco; valores em `XP_ACAO`): dia anotado +10, meta do dia batida +10 (só dia de trabalho, meta = `metaDiaDe`), cada 7 seguidos
+  +20 (`sequenciaDe(...).seteEm`), missão da semana +25 (até 3; semanas com algum dia no mês), guardou na semana +15 (líquido de
+  `reservasMovs` + `cofrinhoMovs`, `_guardouLiquido`), nenhuma conta do mês atrasada agora +40, bateu o desafio +100.
+  Níveis: Aprendiz 0 · Organizado 100 · Focado 250 · Guardião 400 · Estrategista 550 · Mestre 750 · Lenda 950.
+  Contra trapaça (`_valeXp`): só lançamento feito no dia ou no seguinte (`criadoEm`, antigos usam `ts`), sem data futura; no Modo
+  Jogo o atrasado também não segura o 🔥 (`sequenciaDe(pid, estrito)`; o Simples segue igual). Meta abaixo da metade do que
+  costuma fazer por dia não dá XP. "Segurar gasto" e "semana no verde" pedem gastos em 3+ dias e só valem quando a semana acaba;
+  medalha Mês no verde pede gastos em 8+ dias. Confete de nível: maior nível comemorado em `grana_nivelmax_{grupo}_{pid}_{mês}`.
 - **Cartão Hoje clicável (15/12/2026)**: na home (Todos, 2+ pessoas) tocar no cartão de uma pessoa abre `modal-pessoa`
   (`abrirEntradasPessoa`) com hoje/mês/nº e as entradas do mês dia a dia. No próprio: corrigir cada valor e fechar/corrigir o dia.
 - **Revisão (15/12/2026)**: saldo da home sem animação de contagem (mostrava valores intermediários); cópia do aparelho
