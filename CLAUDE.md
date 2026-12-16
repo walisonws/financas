@@ -90,18 +90,39 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   abrem a aba (`abrirLancamentos(tipo)`; `abrirGastosMes` virou atalho). Saíram: lista expandida da home, modal Gastos do
   mês e Histórico › Movimentações. A **evolução mês a mês** (`#hist-evolucao`, `renderHistorico`) fica no fim do Resumo.
   Arrastar nos avisos ou nos filtros não troca de aba. Botões Recebi/Gastei ficam no topo da home (14/12).
-- **Home enxuta (16/12/2026, etapa 1 da polida)**: ordem = Recebi/Gastei → saldo → meta de hoje → **avisos** → meta de
-  gastos (só se definida) → **Guardado** → últimas movimentações. Avisos (`#avisos-trilho`: contas vencendo, DAS, Comece
-  por aqui, semana passada, gastos que se repetem) ficam num espaço só que passa para o lado (`atualizarAvisos`, observa os
-  filhos sozinho). "Guardado" (`renderReservas`) = Reserva, Espécie e quadrinho "Cofrinho + Criar" (o cartão grande do
-  cofrinho só aparece se existir). "Onde mais gasta" saiu da home (está no Resumo); "Definir meta" foi para Resumo › Limites.
-  Cartão "Hoje" só na visão Todos com 2+ pessoas. Comece por aqui mostra só o próximo passo.
-- **Resumo arrumado (16/12/2026, etapa 3)**: Ganhou/Gastou/Sobrou → cartão "De onde veio e para onde foi" (saldo inicial,
-  entradas, gastos do dia a dia, contas pagas/a pagar, saldo do mês) → "Cada um" (só em Todos com 2+ pessoas) → categorias →
-  limites/meta → Fechar mês → Mês a mês (segue o seletor do topo, `cardsHistorico` passa `pids`). O seletor Eu/Todos do
+- **Início novo (17/12/2026, redesign aprovado)**: ordem = **cartão do saldo** (Saldo total, 👁 olho, comparação com o mês
+  passado **até o mesmo dia** `comparacaoMesPassado`, Entrou/Saiu, Recebi/Gastei dentro do cartão, selo 🔥 da jornada) →
+  cartão do jogo (Modo Jogo) → **avisos** (`#avisos-trilho`) → **Resumo do mês** (Entrou/Saiu/Sobrou, saldo inicial,
+  Comprometido) → **Disponível para gastar** (`renderDisponivel`: barra Comprometido · Reservado · Disponível, "Como calcula?";
+  dentro dele os cartões Hoje de cada pessoa e o plano do dia/fechar o dia) → **Próximas contas** (`renderProximasContas`,
+  até 3, atrasadas primeiro) → **gráfico do mês** → **Renda do mês** (`renderRendaMes`: barra cheia = já entrou, listrada =
+  estimativa, risquinhos = média e meta) → **Metas e guardado** (meta de gastos, limites ≥70% `renderMetasLimites`,
+  `renderReservas`) → cofrinho → **Últimas movimentações** por dia. Os 4 números (Saldo total/Reservado/Comprometido/
+  Disponível) vêm **só** de `dinheiroDaTela`. O "vence em breve" saiu do aviso (virou Próximas contas); conta atrasada
+  continua como aviso vermelho. Saldo troca de uma vez (`trocarSaldo`, sem contagem) com selo "−R$ 25"; lançamento novo
+  entra deslizando (`tx-novo`); barras animadas com `data-w` (`animarBarras`); esqueleto no formato novo; tudo respeita
+  `prefers-reduced-motion`.
+- **Avisos em 4 tons** (`htmlAviso`: alerta vermelho, atenção laranja, bom verde, info lavanda). Os inteligentes
+  (`avisosInteligentes`/`renderAvisosInteligentes`, em `#avisos-inteligentes`) só usam dados reais: saldo no vermelho,
+  limite de categoria ≥70%, meta de gastos ≥70%, gastos do dia a dia x mês passado até o mesmo dia (a partir do dia 5),
+  contas a pagar x o que entrou, parcelas dos próximos meses. No máximo 5 avisos no trilho (vermelho sempre entra).
+  O "perto da meta do mês" não vira aviso (está no cartão Renda do mês).
+- **Olho (`grana_ocultar`)**: `alternarOlho()` esconde os valores (todo "R$ 123" vira "R$ ••••" por um MutationObserver em
+  `#app-content`; os gráficos ficam sem números). É do aparelho: `limparDadosConta` mantém `grana_ocultar`, como `grana_jogo`.
+- **Gráficos com um estilo só**: `estiloGrafico()` lê as cores do tema (`--c-in` verde = entrou, `--c-out` coral = saiu,
+  `--c-saldo` violeta = saldo, `--c-ref` cinza tracejado = mês passado, `--grid`, `--tip-bg`...), então o claro e o escuro
+  ficam legíveis e `setTema` redesenha. `opcoesGrafico` (eixo curto "R$ 1,5 mil", valor ao tocar) e `mkGrafico` (atualiza
+  no lugar). `renderGraficoMes` = "Saldo dia a dia" x mês passado ou "Entrou × saiu" por semana (Início e Resumo), com
+  "Ver em números". A série vem de `serieDoMes` (cada lançamento no seu dia, a conta é `resumoMes`; o último ponto = Saldo
+  total). Chart.js continua baixando só ao desenhar (`carregarChartJs`).
+- **Resumo arrumado (16/12/2026, etapa 3; nomes iguais ao Início em 17/12)**: Entrou/Saiu/Sobrou → cartão "De onde veio e para onde foi" (saldo inicial,
+  entradas, gastos do dia a dia, contas pagas, **Saldo total** de `dinheiroDaTela`, Comprometido) → gráfico do mês → "Cada um" (só em Todos com 2+ pessoas) →
+  "Para onde foi o dinheiro" (barras em ordem; `renderPizzaChart` não desenha mais pizza) → limites/meta → Fechar mês →
+  Mês a mês (Entrou × saiu dos últimos 6 meses, balão com o que sobrou, `renderMesAMes`; segue o seletor do topo,
+  `cardsHistorico` passa `pids`). Cartões de cada mês: Entrou/Saiu/Sobrou; "Saldo total" só quando é diferente do Sobrou. O seletor Eu/Todos do
   Resumo foi escondido (o do topo já escolhe); os quadros antigos `.metrics-row` ficam escondidos só porque o JS ainda
   escreve neles. Títulos pequenos (`card-title`, `section-titulo`, `sec-mini`, `ins-t`, `res-h`) têm um estilo só.
-- **Jornada / jogo (15/12/2026, versão pequena)**: botão 🔥 abaixo de Recebi/Gastei (`renderJornadaChip`) abre o modal
+- **Jornada / jogo (15/12/2026, versão pequena)**: selo 🔥 no cartão do saldo (desde 17/12; `renderJornadaChip`) abre o modal
   `modal-jornada` (`renderJornada`). **Sequência** (`sequenciaDe`): dia com qualquer lançamento conta; dia de folga do plano
   (`planoDe(pid).dias`) e hoje não quebram; a cada 7 seguidos ganha 1 proteção (até 2) que salva um dia esquecido.
   **12 medalhas** (`MEDALHAS`, `medalhasCalculadas`) saem dos lançamentos; as ganhas ficam gravadas em
