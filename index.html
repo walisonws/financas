@@ -1646,6 +1646,7 @@ function numpadSet(valor){
   _numpadCents = Math.round((valor||0) * 100);
   numpadSync();
 }
+window.numpadSet = numpadSet; // usado pelos botões "Rápido" do Recebi
 
 // ── NUMPAD CONTAS FIXAS ────────────────────────────────────────────────────
 let _numpadFixoCents = 0;
@@ -2413,7 +2414,8 @@ window.fecharDia = function(){
     if(c.scrollTop>0 || rolando(e.target, c)) return;
     card=c; ov=o; y0=e.touches[0].clientY; x0=e.touches[0].clientX; dy=0; t0=Date.now(); ativo=false; decidido=false;
   }, {passive:true});
-  document.addEventListener('touchmove', e=>{
+  // Só as janelas escutam o arrastar (assim a rolagem da tela principal não espera por nós).
+  function mover(e){
     if(!card) return;
     const y=e.touches[0].clientY, x=e.touches[0].clientX;
     if(!decidido){
@@ -2426,7 +2428,10 @@ window.fecharDia = function(){
     dy = Math.max(0, y-y0);
     card.style.transform = `translateY(${dy}px)`;
     if(e.cancelable) e.preventDefault();
-  }, {passive:false});
+  }
+  function ligar(){ document.querySelectorAll('.modal-overlay').forEach(o=>{ if(!o._arrasta){ o._arrasta=true; o.addEventListener('touchmove', mover, {passive:false}); } }); }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', ligar); else ligar();
+  document.addEventListener('touchstart', ()=>{ if(document.querySelector('.modal-overlay.show:not([data-arr])')) ligar(); }, {passive:true, capture:true});
   document.addEventListener('touchend', ()=>{
     if(!card || !ativo){ card=null; return; }
     const c=card, o=ov; card=null;
