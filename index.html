@@ -1099,7 +1099,7 @@ function _gravarCacheAgora(){
         v:2, uid: auth.currentUser?.uid || '', ts:Date.now(), membros, info:_info, cofrinho:_cofrinho, cofreMovs:_cofreMovs,
         reservas:_reservas, plano:_plano, fixosRevisado:_fixosRevisado, limitesCat:_limitesCat,
         customCats:_customCats, catMeta:_catMeta,
-        dados:{ ganhos:_dados.ganhos, gastos:_dados.gastos, fixos:_dados.fixos, caixa:_dados.caixa }
+        dados:{ ganhos:_semApagados(_dados.ganhos), gastos:_semApagados(_dados.gastos), fixos:_semApagados(_dados.fixos), caixa:_dados.caixa }
       }));
     }catch(e){ /* sem espaço: tudo bem, só abre um pouco mais devagar */ }
 }
@@ -1163,6 +1163,7 @@ function escutarDados(){
   _dados = { ganhos:[], gastos:[], fixos:[], historico:[], caixa:{} };
   _dadosFrescos = false; _chegados = new Set(); _pendentes = {}; clearTimeout(_frescosTimer); _frescosTimer = null;
   _fixosDoBanco = false; _fixosGenMes = null;
+  _retomarApagar(); // apagou e fechou o app antes de chegar ao banco: termina de apagar
   if(lerCacheDados()){
     try{ renderNavMembros(); renderTudo(); }catch(e){ console.warn('cache', e); }
   }
@@ -5106,29 +5107,90 @@ window.toggleFixo = async function(key, novoPago){
   showToast(novoPago ? '✅ Marcada como paga!' : 'Desmarcada');
 }
 
+// ── APAGAR COM "DESFAZER" ────────────────────────────────────────────────────
+// Some da tela na hora e o banco apaga depois de 4 s (tempo do "Desfazer").
+// Se o app sair da tela ou fechar antes disso, apaga na hora (apagou = fica apagado).
+// O que falta apagar fica anotado no aparelho (grana_apagar_{codigo}); ao abrir de novo,
+// o app termina de apagar o que não chegou ao banco (ex.: fechou sem internet).
+// _pendingDeletes: chave -> {p, cod, timer, feito}. A chave fica escondida a sessão toda,
+// mesmo depois de apagada, para não piscar de volta com dados velhos.
+const _apagarChave = cod => 'grana_apagar_'+cod;
+function _lerApagar(cod){ try{ return JSON.parse(localStorage.getItem(_apagarChave(cod))||'{}')||{}; }catch(e){ return {}; } }
+function _anotarApagar(cod, key, p){
+  try{
+    const o = _lerApagar(cod);
+    if(p) o[key] = { p, ts:Date.now() }; else delete o[key];
+    if(Object.keys(o).length) localStorage.setItem(_apagarChave(cod), JSON.stringify(o));
+    else localStorage.removeItem(_apagarChave(cod));
+  }catch(e){}
+}
+const _semApagados = arr => (arr||[]).filter(x=>!_pendingDeletes.has(x._key));
+function apagarComDesfazer(p, key, msg){
+  if(!grupoCode || !key || _pendingDeletes.has(key)) return; // já está sendo apagado: não apaga duas vezes
+  const it = { p, cod:grupoCode, timer:null, feito:false };
+  it.timer = setTimeout(()=>_apagarJa(key), 4000);
+  _pendingDeletes.set(key, it);
+  _anotarApagar(it.cod, key, p);
+  renderTudo(); guardarCache();
+  showToastUndo(msg, ()=>{
+    if(it.feito || _pendingDeletes.get(key) !== it) return; // já foi para o banco
+    clearTimeout(it.timer); _pendingDeletes.delete(key);
+    _anotarApagar(it.cod, key, null);
+    renderTudo(); guardarCache();
+  });
+}
+// silencioso: ao retomar na abertura (o item pode já ter sido apagado antes).
+function _apagarJa(key, silencioso){
+  const it = _pendingDeletes.get(key);
+  if(!it || it.feito) return;
+  it.feito = true; clearTimeout(it.timer);
+  remove(ref(db,`grupos/${it.cod}/${it.p}/${key}`))
+    .then(()=>_anotarApagar(it.cod, key, null))
+    .catch(e=>{
+      console.warn('apagar', e);
+      _anotarApagar(it.cod, key, null);
+      if(_pendingDeletes.get(key) === it) _pendingDeletes.delete(key); // não apagou: volta a aparecer
+      renderTudo(); guardarCache();
+      if(!silencioso) showToast('Não deu pra apagar. Tente de novo.','error');
+    });
+}
+function _apagarPendentesJa(){
+  let algum = false;
+  _pendingDeletes.forEach((it, key)=>{ if(!it.feito){ algum = true; _apagarJa(key); } });
+  if(algum) document.querySelectorAll('.toast-undo').forEach(t=>t.remove());
+}
+function _retomarApagar(){
+  if(!grupoCode) return;
+  const cod = grupoCode, o = _lerApagar(cod);
+  Object.entries(o).forEach(([key, a])=>{
+    if(!a || !['ganhos','gastos','fixos','historico'].includes(a.p) || !(Date.now() - (a.ts||0) < 30*DIA_MS)){ _anotarApagar(cod, key, null); return; }
+    if(_pendingDeletes.has(key)) return;
+    _pendingDeletes.set(key, { p:a.p, cod, timer:null, feito:false });
+    _apagarJa(key, true);
+  });
+}
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') _apagarPendentesJa(); });
+window.addEventListener('pagehide', _apagarPendentesJa);
+
 window.delGanho = function(key){
   const g = (_dados.ganhos||[]).find(x=>x._key===key);
-  if(!g) return;
+  if(!g || _pendingDeletes.has(key)) return;
   confirmarAcao({
     titulo:'Apagar entrada?',
     msg:`"${g.desc||'Ganho'}" (${fmt(g.valor||0)}) será removido.`,
     onConfirm:()=>{
-      const timer = setTimeout(async()=>{ await remove(ref(db,`grupos/${grupoCode}/ganhos/${key}`)); _pendingDeletes.delete(key); }, 4000);
-      _pendingDeletes.set(key, timer); renderTudo();
-      showToastUndo('Entrada removida', ()=>{ clearTimeout(timer); _pendingDeletes.delete(key); renderTudo(); });
+      apagarComDesfazer('ganhos', key, 'Entrada removida');
     }
   });
 }
 window.delGasto = function(key){
   const g = (_dados.gastos||[]).find(x=>x._key===key);
-  if(!g) return;
+  if(!g || _pendingDeletes.has(key)) return;
   confirmarAcao({
     titulo:'Apagar gasto?',
     msg:`"${g.nome||'Gasto'}" (${fmt(g.valor||0)}) será removido.`,
     onConfirm:()=>{
-      const timer = setTimeout(async()=>{ await remove(ref(db,`grupos/${grupoCode}/gastos/${key}`)); _pendingDeletes.delete(key); }, 4000);
-      _pendingDeletes.set(key, timer); renderTudo();
-      showToastUndo('Gasto removido', ()=>{ clearTimeout(timer); _pendingDeletes.delete(key); renderTudo(); });
+      apagarComDesfazer('gastos', key, 'Gasto removido');
     }
   });
 }
@@ -5139,9 +5201,7 @@ window.delFixo = function(key){
     titulo:'Apagar conta fixa?',
     msg:`"${f.nome||'Conta'}" (${fmt(f.valor||0)}) será removida.`,
     onConfirm:()=>{
-      const timer = setTimeout(async()=>{ await remove(ref(db,`grupos/${grupoCode}/fixos/${key}`)); _pendingDeletes.delete(key); }, 4000);
-      _pendingDeletes.set(key, timer); renderTudo();
-      showToastUndo('Conta fixa removida', ()=>{ clearTimeout(timer); _pendingDeletes.delete(key); renderTudo(); });
+      apagarComDesfazer('fixos', key, 'Conta fixa removida');
     }
   });
 }
@@ -5208,9 +5268,7 @@ window.delHistorico = function(key, mes){
     titulo:'Apagar arquivo do histórico?',
     msg:`O resumo arquivado de ${mes} será removido.`,
     onConfirm:()=>{
-      const timer = setTimeout(async()=>{ await remove(ref(db,`grupos/${grupoCode}/historico/${key}`)); _pendingDeletes.delete(key); }, 4000);
-      _pendingDeletes.set(key, timer); renderTudo();
-      showToastUndo(`Histórico de ${mes} removido`, ()=>{ clearTimeout(timer); _pendingDeletes.delete(key); renderTudo(); });
+      apagarComDesfazer('historico', key, `Histórico de ${mes} removido`);
     }
   });
 }
@@ -5618,6 +5676,7 @@ window.desconectar = function(){
   sairDoLogin();
 }
 window.sairDoLogin = async function(){
+  _apagarPendentesJa(); // apagou algo e saiu logo em seguida: apaga antes de sair
   limparDadosConta();
   try{ await signOut(auth); }catch(e){}
   location.reload();
