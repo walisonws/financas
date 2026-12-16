@@ -1424,7 +1424,7 @@ function renderNavMembros(){
 window.removerMembro = function(id, nome){
   confirmarAcao({
     titulo:`Remover ${nome} e apagar os lançamentos`, perigo:true, textoBotao:'Remover',
-    msg:`Tudo o que ${nome} lançou será apagado e não dá para desfazer. O aparelho dela perde o acesso e o código de convite da conta muda.`,
+    msg:`Tudo o que ${nome} lançou será apagado e não dá para desfazer. O aparelho dessa pessoa perde o acesso e o código de convite da conta muda.`,
     onConfirm: ()=>_removerMembroFeito(id, nome)
   });
 };
@@ -6996,6 +6996,8 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .login-troca a{color:var(--gold);font-weight:700;cursor:pointer;text-decoration:underline;margin-left:4px;}
 .cad-titulo{font-family:var(--fonte-marca);font-size:25px;font-weight:700;margin-bottom:6px;color:var(--text);}
 .cad-sub{font-size:14px;color:var(--text2);margin-bottom:32px;text-align:center;}
+.inp::placeholder{letter-spacing:0;text-transform:none}
+#inp-codigo::placeholder,#inp-codigo-solo::placeholder{letter-spacing:0;text-transform:none}
 .cad-card.dentro{background:none;border:0;padding:0;margin:0;max-width:none}
 .cad-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;width:100%;max-width:360px;margin-bottom:12px;}
 .cad-label{font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:8px;}
@@ -8935,7 +8937,7 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
       <div class="comp-card" id="parc-compromisso" style="display:none"></div>
 
       <div class="card" style="margin-top:8px">
-        <div id="fixos-lista"><div class="empty">Aqui ficam as contas de todo mês (aluguel, luz, internet) e as compras parceladas. Toque em + Adicionar conta.</div></div>
+        <div id="fixos-lista"><div class="empty">Carregando…</div></div>
         <div class="fixo-add-wrap">
           <button class="btn-add" style="width:100%" onclick="abrirCriarFixo()">+ Adicionar conta</button>
           <button class="btn-revisar" onclick="abrirRevisarFixos()">🔁 Revisar contas do mês</button>
@@ -8975,7 +8977,7 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
 
       <div id="lanc-resumo" class="lanc-resumo"></div>
       <div id="lanc-faixa"></div>
-      <div class="tx-card lanc-card"><div id="lanc-lista"></div></div>
+      <div class="tx-card lanc-card"><div id="lanc-lista"><div class="empty" style="padding:20px;text-align:center;color:var(--text3)">Carregando…</div></div></div>
 
     </div>
 
@@ -9441,7 +9443,7 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
     <div class="modal-titulo">🔒 Código novo da conta</div>
     <div class="modal-sub" id="cn-sub"></div>
     <div style="background:var(--surface2);border-radius:12px;padding:14px;margin:6px 0 14px;text-align:center">
-      <div style="font-size:22px;font-weight:800;letter-spacing:1.5px;color:var(--gold);font-family:'Inter',sans-serif;word-break:break-all" id="cn-codigo"></div>
+      <div style="font-size:19px;font-weight:800;letter-spacing:1px;color:var(--gold);font-family:'Inter',sans-serif;word-break:break-all" id="cn-codigo"></div>
     </div>
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="fecharCodigoNovo()">Fechar</button>
