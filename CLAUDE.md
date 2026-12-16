@@ -107,6 +107,14 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   **12 medalhas** (`MEDALHAS`, `medalhasCalculadas`) saem dos lançamentos; as ganhas ficam gravadas em
   `grupos/{codigo}/jornada/{pid}/{id} = ts` (`conferirMedalhas`, só de quem usa o app) e comemoram com aviso.
   **Chefões**: no Livre das dívidas cada compra parcelada tem barra de vida (parcelas que faltam). Backup de antes: ver Backups.
+- **Modo Jogo (15/12/2026)**: cada aparelho escolhe 🙂 Simples (padrão) ou 🎮 Jogo (`localStorage grana_jogo`, `modoJogo()`);
+  pergunta uma vez na home (`modal-escolha-jogo`, `pedirEscolhaJogo`) e troca em Configurações › Jeito do app. No Jogo, o
+  botão 🔥 vira o cartão `#jogo-card` (`renderJogoCard`): porquinho com acessório do nível, barra de XP (`xpDe`, `NIVEIS`),
+  fala do mascote, missões da semana (`missoesDe`: anotar dias, meta do dia ou semana no verde, segurar o gastinho que mais
+  repete). Jornada ganha mapa de níveis; confete (`soltarConfete`) ao fechar o dia, medalha nova e subir de nível; chefões
+  com monstros variados. Nada novo no banco além de `jornada/`.
+- **Janelas** (15/12/2026): arrastar para baixo fecha qualquer janela que fecha tocando fora (usa o próprio onclick do fundo).
+  Conta fixa: categoria recolhida ("Trocar ▾") e sugerida pelo nome (`catPorPalavra`), igual ao Gastei.
 
 ## Backups
 - **backup-antes-do-jogo-2026-12-15** (tag no Git, commit f584c2f): app como estava antes das ideias de jogo/gamificação.
