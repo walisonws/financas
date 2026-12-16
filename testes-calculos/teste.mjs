@@ -17,7 +17,7 @@ const ctx = vm.createContext({ console });
 vm.runInContext(meses + '\n' + html.slice(ini, fim) + `
 ;globalThis.C = { centavos, r2, _somaV, somaNum, _redV, _redN, fmt, fmtSigned, parseBR, mesParaIndice, mesDeIndice,
   mesSlugDe, mesSeguinteLabel, mesSeguinteSlug, chaveFixo, fixoPausado, resumoMes, fotoDoMes, calcFechamento,
-  hashTxt, idContaGerada, fixosParaGerar, gerarContasDoMes, dividirParcelas, usoDoLimite };`, ctx);
+  hashTxt, idContaGerada, fixosParaGerar, gerarContasDoMes, dividirParcelas, usoDoLimite, guardadoDe, calcDinheiro };`, ctx);
 const C = ctx.C;
 
 // ── como era ANTES (cópia do código antigo, só para comparar) ──
@@ -361,6 +361,50 @@ secao('6. Meta de gastos e limite por categoria');
 confere('gastou 99,60 de 100: ainda não estourou', [false, 99, 0.4], (u=>[u.estourou, u.pct, u.sobra])(C.usoDoLimite(99.6, 100)));
 confere('gastou 100 de 100: chegou no limite, não "estourou R$ 0,00"', [false, true, 100], (u=>[u.estourou, u.chegou, u.pct])(C.usoDoLimite(100, 100)));
 confere('gastou 100,01 de 100: estourou R$ 0,01', [true, 0.01], (u=>[u.estourou, u.passou])(C.usoDoLimite(100.01, 100)));
+
+// ═══════════════════════════════════════════════════════════════════════════
+secao('7. A regra única do saldo (Saldo total, Reservado, Comprometido, Disponível)');
+{
+  const N = 'Dezembro 2026';
+  const quatro = d => [d.saldoTotal, d.reservado, d.comprometido, d.disponivel];
+  // Exemplo 1 do dono: 2.500 + 1.000 − 250 − 300 = 2.950
+  const dados1 = { ganhos:[{pid:'w',valor:1000,mes:N}], gastos:[{pid:'w',valor:250,mes:N}],
+    fixos:[{pid:'w',nome:'Aluguel',valor:300,pago:true,mes:N}] };
+  const r1 = C.resumoMes(dados1, N, { pids:['w'], caixaDe:()=>2500 });
+  confere('exemplo 1: 2.500 + 1.000 − 250 − 300 → saldo 2.950, disponível 2.950', [2950, 0, 0, 2950],
+    quatro(C.calcDinheiro(r1, C.guardadoDe({}, null, ['w']))));
+  const dados1b = { ...dados1, fixos: dados1.fixos.concat([{pid:'w',nome:'Luz',valor:200,pago:false,mes:N},
+    {pid:'w',nome:'Academia',valor:90,pago:false,pausado:true,mes:N}]) };
+  const r1b = C.resumoMes(dados1b, N, { pids:['w'], caixaDe:()=>2500 });
+  confere('exemplo 1 com luz de 200 não paga (academia pulada não conta): disponível 2.750', [2950, 0, 200, 2750],
+    quatro(C.calcDinheiro(r1b, 0)));
+  // Exemplo 2: reserva 300 + espécie 100
+  const res2 = { emergencia:{porPessoa:{w:300}}, especie:{porPessoa:{w:100}} };
+  confere('exemplo 2: guardou 300 na reserva e 100 em espécie → saldo 2.950, disponível 2.350', [2950, 400, 200, 2350],
+    quatro(C.calcDinheiro(r1b, C.guardadoDe(res2, null, ['w']))), 'se guardar fosse gasto: disponível 1.950');
+  // Pagar a conta comprometida não muda o disponível
+  const pago = { ...dados1b, fixos: dados1b.fixos.map(f=>f.nome==='Luz' ? {...f, pago:true} : f) };
+  confere('pagar a luz que já estava comprometida: disponível continua 2.350', [2750, 400, 0, 2350],
+    quatro(C.calcDinheiro(C.resumoMes(pago, N, { pids:['w'], caixaDe:()=>2500 }), C.guardadoDe(res2, null, ['w']))));
+  // Exemplo 3: casal com cofrinho (80 sem dono)
+  const dados3 = {
+    ganhos:[{pid:'w',valor:2000,mes:N},{pid:'e',valor:1500,mes:N}],
+    gastos:[{pid:'w',valor:400,mes:N},{pid:'e',valor:300,mes:N}],
+    fixos:[{pid:'w',nome:'Conta W',valor:600,pago:true,mes:N},{pid:'e',nome:'Conta E',valor:200,pago:true,mes:N},
+           {pid:'w',nome:'Aluguel da cadeira',valor:250,pago:false,mes:N}] };
+  const caixa3 = { w:1000, e:500 };
+  const res3 = { emergencia:{porPessoa:{w:300}} };
+  const cofre3 = { alvo:1000, guardado:280, porPessoa:{w:150, e:50} };
+  const de = pids => C.calcDinheiro(C.resumoMes(dados3, N, { pids, caixaPids: pids || ['w','e'], caixaDe:p=>caixa3[p] }),
+    C.guardadoDe(res3, cofre3, pids));
+  confere('exemplo 3, Walison: saldo 2.000, reservado 450, comprometido 250, disponível 1.300', [2000, 450, 250, 1300], quatro(de(['w'])));
+  confere('exemplo 3, Esposa: saldo 1.500, reservado 50, disponível 1.450', [1500, 50, 0, 1450], quatro(de(['e'])));
+  confere('exemplo 3, Todos: saldo 3.500, reservado 580 (com 80 sem dono), disponível 2.670', [3500, 580, 250, 2670], quatro(de(null)));
+  // A chave para quando a reserva fica fora da conta
+  confere('se guardar tirasse do saldo (chave GUARDAR_TIRA_DO_SALDO): saldo 2.550, disponível 2.350', [2550, 400, 200, 2350],
+    quatro(C.calcDinheiro(r1b, 400, { guardarTiraDoSaldo:true })));
+  confere('centavos: guardado 0,10 + 0,20 = 0,30 exatos', 0.3, C.guardadoDe({emergencia:{porPessoa:{w:0.1}}, especie:{porPessoa:{w:0.2}}}, null, null));
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 console.log(linhas.join('\n'));

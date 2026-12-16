@@ -304,6 +304,37 @@ function usoDoLimite(gasto, limite){
   if(!chegou && pct >= 100) pct = 99;
   return { pct, barra:Math.min(100, pct), estourou, chegou, sobra:Math.max(0, l-g)/100, passou:Math.max(0, g-l)/100 };
 }
+
+// ── A regra única do saldo (17/12/2026) ──
+// Saldo total  = saldo inicial + entradas − gastos − contas pagas (resumoMes)
+// Reservado    = reserva de emergência + dinheiro em espécie + cofrinho
+// Comprometido = contas do mês ainda não pagas (as puladas no mês não entram)
+// Disponível   = Saldo total − Reservado − Comprometido (pode ficar negativo)
+// Guardar e tirar da reserva/cofrinho só mudam o dinheiro de lugar: o Saldo total não muda.
+// PONTO PARA CONFERIR COM O DONO: a regra supõe que o saldo inicial do mês já inclui o dinheiro guardado
+// (é assim quando ele vem do "Fechar mês"). Se a reserva ficar fora da conta, basta trocar esta chave para
+// true: aí o guardado sai do Saldo total (e não é tirado de novo do Disponível).
+const GUARDAR_TIRA_DO_SALDO = false;
+// Quanto está guardado. pids = só essas pessoas (null = todo mundo, com o dinheiro do cofrinho sem dono).
+function guardadoDe(reservas, cofrinho, pids){
+  const daPessoa = pp => Object.entries(pp||{}).filter(([p])=>!pids || pids.includes(p)).map(([,v])=>v);
+  let c = 0;
+  Object.values(reservas||{}).forEach(r=>{ c += centavos(somaNum(daPessoa(r && r.porPessoa))); });
+  if(cofrinho){
+    const cPP = centavos(somaNum(daPessoa(cofrinho.porPessoa)));
+    c += cPP;
+    if(!pids) c += Math.max(0, centavos(cofrinho.guardado) - centavos(somaNum(Object.values(cofrinho.porPessoa||{}))));
+  }
+  return c/100;
+}
+// resumo = resumoMes(...); guardado = guardadoDe(...). Devolve os 4 números da tela.
+function calcDinheiro(resumo, guardado, op){
+  const tira = (op && op.guardarTiraDoSaldo != null) ? op.guardarTiraDoSaldo : GUARDAR_TIRA_DO_SALDO;
+  const cRes = centavos(guardado), cCom = centavos(resumo.totalAPagar);
+  const cSaldo = centavos(resumo.saldo) - (tira ? cRes : 0);
+  return { saldoTotal:cSaldo/100, reservado:cRes/100, comprometido:cCom/100,
+           disponivel:(cSaldo - (tira ? 0 : cRes) - cCom)/100 };
+}
 // ══ FIM DOS CÁLCULOS DE DINHEIRO ═══════════════════════════════════════════════
 // Escapa texto livre do usuário (nomes, descrições, categorias) antes de injetar no HTML.
 // Evita que um nome/descrição com HTML/script seja executado na tela de outros membros (XSS).
@@ -2346,11 +2377,10 @@ function renderPlanoDia(target){
     else if(entrou > 0) metaS = `faltam ${fmt0(meta-entrou)}`;
     else metaS = 'ainda não lançou';
   }
-  // Limite planejado (vem do plano do dia). Não incentiva gastar se o saldo do mês está negativo
-  // ou se tem conta atrasada: no lugar, mostra um aviso.
+  // Limite planejado (vem do plano do dia). Não incentiva gastar se o Disponível para gastar está negativo
+  // (saldo − guardado − contas ainda a pagar, regra em calcDinheiro) ou se tem conta atrasada: no lugar, mostra um aviso.
   const doMes = arr => filtrarMes(arr).filter(x=>pessoas.includes(x.pid));
-  const saldoMes = r2(somaNum(pessoas.map(pid=>getCaixa(pid))) + _somaV(doMes(_dados.ganhos))
-    - _somaV(doMes(_dados.gastos)) - _somaV(doMes(_dados.fixos).filter(f=>f.pago===true)));
+  const saldoMes = dinheiroDaTela(isTodos ? 'todos' : target).disponivel;
   const diaHj = new Date().getDate();
   const atrasadas = doMes(_dados.fixos).filter(f=>!f.pago && !fixoPausado(f) && f.dia && Number(f.dia) < diaHj);
   const sobra = cota - gasto;
@@ -2359,7 +2389,7 @@ function renderPlanoDia(target){
     gastL = '⚠️ Segure os gastos'; gastCls = 'mal aviso';
     gastV = saldoMes < -0.5 ? `−${fmt0(-saldoMes)}` : `${atrasadas.length} atrasada${atrasadas.length>1?'s':''}`;
     const partes = [];
-    if(saldoMes < -0.5) partes.push('saldo do mês negativo');
+    if(saldoMes < -0.5) partes.push('o disponível do mês está negativo');
     if(atrasadas.length) partes.push(`conta atrasada: ${atrasadas.slice(0,2).map(f=>esc(f.nome)).join(', ')}${atrasadas.length>2?'…':''}`);
     gastS = partes.join(' · ') + '. Só o essencial hoje.';
   }
@@ -4981,6 +5011,18 @@ function resumoDaTela(alvo){
     caixaPids: todos ? (membros.length ? membros.map(m=>m.id) : [meuPerfil]) : [alvo],
     caixaDe: pid=>getCaixa(pid, slug), ignorar:_pendingDeletes, mesPadrao:getML() });
 }
+// OS 4 NÚMEROS DO DINHEIRO de quem está na tela, no mês que está aberto:
+// dinheiroDaTela('todos' | pid) → { saldoTotal, reservado, comprometido, disponivel, resumo }
+// Toda tela que mostrar saldo, guardado, contas a pagar ou "pode gastar" deve usar esta função (a regra está em calcDinheiro).
+// Reservado é o que está guardado agora (a reserva e o cofrinho acumulam, não são de um mês só).
+function dinheiroDaTela(alvo){
+  const todos = alvo === 'todos';
+  const resumo = resumoDaTela(alvo);
+  const d = calcDinheiro(resumo, guardadoDe(_reservas, _cofrinho, todos ? null : [alvo]));
+  d.resumo = resumo;
+  return d;
+}
+window.dinheiroDaTela = dinheiroDaTela;
 // Todos os meses com lançamento (até o mês de hoje) + os arquivados antigos que não têm mais lançamentos.
 let _histCards = [];
 function cardsHistorico(){
