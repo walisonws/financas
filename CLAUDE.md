@@ -185,7 +185,7 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   (`codigoParaEntrar`, `separarCodigo`; guardado em `grana_conv`). Remover perfil tira o acesso de quem o usava e troca o
   convite numa gravação só; Configurações tem "Trocar código de convite". Quem perdeu o acesso não fica recarregando
   (`entrarComUsuario` confere e apaga `usuarios/{uid}`). Cópia do aparelho v2 com `uid` e no máximo 45 dias. Sair =
-  `limparDadosConta` (apaga todo `grana_*` menos `grana_jogo` e `grana_instalar_fechado`).
+  `limparDadosConta` (apaga todo `grana_*` menos `grana_jogo`, `grana_instalar_fechado` e `grana_ocultar`).
   Regras novas (em `admin.html`): `criado`, `pagoEm`, `limitePessoas` só o dono; conta nova com `criado` de agora; sem plano
   em dia não **cria** ganho/gasto/conta (editar e apagar pode); `valor` número 0–100 mi; textos até 300.
   **Ordem para publicar**: primeiro o app (aceita regras velhas e novas), depois colar as regras no Firebase.
