@@ -212,6 +212,11 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   **Conferir com o dono**: a regra supõe que o saldo inicial já inclui o dinheiro guardado. Se a reserva ficar fora da conta,
   trocar `GUARDAR_TIRA_DO_SALDO` para `true` (aí guardar tira do Saldo total). Proposta: `testes-calculos/PROPOSTA-SALDO.md`.
 
+## Acabamento da interface (17/12/2026)
+- `showToast(msg, 'success'|'error'|'warn')`: o `warn` (amarelo, sem ✕/✓) é para atenção (limite, "já são 4x", dia no vermelho); só um aviso por vez; com janela aberta o aviso sobe para o topo. Não escrever ✓/✅ na frase.
+- `confirmarAcao({..., perigo:true})` deixa o botão vermelho (só onde apaga algo); sem isso é roxo. Fechar mês, trocar convite e remover pessoa usam essa janela (nada de `confirm()`/`prompt()`).
+- Remover pessoa fica em Configurações › **Pessoas da conta** (`renderPessoasConta`, sem o "×" no topo); o código novo aparece em janela com Copiar (`abrirCodigoNovo`). Janelas de gravação usam `_travar(chave)` + `_gravarSemEsperar` e erros no campo (`erroCampo`).
+
 ## Backups
 - **backup-antes-do-jogo-2026-12-15** (tag no Git, commit f584c2f): app como estava antes das ideias de jogo/gamificação.
   Cópia zipada em `Documents\Provifin-backups\provifin-antes-do-jogo-2026-12-15.zip`. Para voltar: trazer os arquivos
