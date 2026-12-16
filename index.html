@@ -1985,6 +1985,9 @@ function renderMeu(){
   // 6. PRÓXIMAS CONTAS
   renderProximasContas(alvo, din);
 
+  // 7. GRÁFICO: saldo dia a dia x mês passado, ou entrou x saiu por semana
+  renderGraficoMes('card-grafico-home', alvo);
+
   // 8. RENDA DO MÊS — já entrou, estimativa por dia de trabalho, média dos meses passados e meta (rendaDoMes)
   renderRendaMes(alvo);
 
@@ -5178,6 +5181,7 @@ function renderResumoSolo(){
   // Pizza chart
   const gastosChart = filtrarPorPeriodo(_dados.gastos, p).filter(g=>g.pid===meuPerfil);
   const fixosChart  = p==='mes' ? filtrarMes(_dados.fixos).filter(f=>f.pid===meuPerfil && f.pago===true) : [];
+  renderGraficoMes('rs-grafico', meuPerfil);
   renderPizzaChart('resumo-pizza-chart-solo', gastosChart, fixosChart);
   renderLimitesCat('rs-limites');
   renderDiasSemana('rs-dias-semana', pid=>pid===meuPerfil);
@@ -5262,6 +5266,7 @@ function renderResumoGrupo(){
   // Pizza chart (respeita filtro de membro)
   const gastosChart = filtrarPorPeriodo(_dados.gastos, p).filter(g=>membroAtivo==='todos'||g.pid===membroAtivo);
   const fixosChart  = incluiFixos ? filtrarMes(_dados.fixos).filter(f=>f.pago===true&&(membroAtivo==='todos'||f.pid===membroAtivo)) : [];
+  renderGraficoMes('rg-grafico', soEu ? membroAtivo : 'todos');
   renderPizzaChart('resumo-pizza-chart-grupo', gastosChart, fixosChart);
   renderLimitesCat('rg-limites');
   renderDiasSemana('rg-dias-semana', pid=>alvoIds.includes(pid), soEu ? null : membrosAlvo);
@@ -5511,41 +5516,24 @@ function renderPizzaChart(elId, gastosArr, fixosArr){
       return {nome, valor, color:info.color, emoji:info.emoji, pct:valor/total};
     });
 
-  // SVG pie
-  const size=180, cx=90, cy=90, r=78;
-  let paths='';
-  if(items.length === 1){
-    paths = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${items[0].color}"/>`;
-  } else {
-    let angle = -Math.PI/2;
-    items.forEach(item=>{
-      const sweep = item.pct * 2 * Math.PI;
-      const end   = angle + sweep;
-      const x1=cx+r*Math.cos(angle), y1=cy+r*Math.sin(angle);
-      const x2=cx+r*Math.cos(end),   y2=cy+r*Math.sin(end);
-      const large = sweep > Math.PI ? 1 : 0;
-      paths += `<path d="M${cx},${cy} L${x1.toFixed(2)},${y1.toFixed(2)} A${r},${r},0,${large},1,${x2.toFixed(2)},${y2.toFixed(2)}Z" fill="${item.color}" stroke="var(--bg)" stroke-width="2.5"/>`;
-      angle = end;
-    });
-  }
-
-  const legend = items.map(item=>`
-    <div class="pizza-legend-item">
-      <div class="pizza-legend-dot" style="background:${item.color}"></div>
-      <span class="pizza-legend-emoji">${esc(item.emoji)}</span>
-      <span class="pizza-legend-nome">${esc(item.nome)}</span>
-      <span class="pizza-legend-pct">${Math.round(item.pct*100)}%</span>
-      <span class="pizza-legend-valor">${fmt(item.valor)}</span>
-    </div>`).join('');
-
-  el.innerHTML = `
-    <div class="pizza-wrap">
-      <div class="pizza-titulo">🍕 Gastos por categoria</div>
-      <div class="pizza-svg-wrap">
-        <svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" class="pizza-svg">${paths}</svg>
+  // Barras deitadas, do maior para o menor, com o valor escrito (antes era uma pizza)
+  const maior = items[0].valor || 1;
+  const linhas = items.map(item=>`
+    <div class="cat-l">
+      <span class="cat-e" style="background:${hexA(item.color, .16)}">${esc(item.emoji)}</span>
+      <div class="cat-i">
+        <div class="cat-h"><span class="cat-n">${esc(item.nome)}</span><b>${fmt(item.valor)}</b></div>
+        <div class="cat-bar"><i data-w="${(item.valor/maior*100).toFixed(1)}" style="background:${item.color}"></i></div>
       </div>
-      <div class="pizza-legend">${legend}</div>
+      <span class="cat-p">${Math.round(item.pct*100)}%</span>
+    </div>`).join('');
+  const solto = elId.startsWith('hist-pizza-');
+  el.innerHTML = `
+    <div class="${solto ? 'cat-solto' : 'pizza-wrap cat-wrap'}">
+      <div class="hc-tit"><h4>Para onde foi o dinheiro</h4><small>${fmt(total)}</small></div>
+      ${linhas}
     </div>`;
+  animarBarras(el);
 }
 
 // ── ABA FIXOS ─────────────────────────────────────────────────────────────
@@ -5705,12 +5693,7 @@ function renderHistorico(){
     listEl.innerHTML='<div class="empty" style="padding:24px 0">Ainda não há meses com lançamentos.</div>';
     return;
   }
-  mkBar('chart-hist', hist.map(h=>h.mes).reverse(),[
-    {label:'Renda',         data:hist.map(h=>h.totalGanho).reverse(),        backgroundColor:'rgba(124,58,237,0.7)', borderRadius:6},
-    {label:'Gastos diários',data:hist.map(h=>h.totalGastoDiario||0).reverse(),backgroundColor:'rgba(239,68,68,0.55)',borderRadius:6},
-    {label:'Fixos pagos',   data:hist.map(h=>h.totalFixo||0).reverse(),       backgroundColor:'rgba(249,115,22,0.55)',borderRadius:6},
-    {label:'Saldo',         data:hist.map(h=>h.saldo).reverse(),              backgroundColor:'rgba(34,197,94,0.6)', borderRadius:6}
-  ]);
+  renderMesAMes(hist);
   const escapar = s => String(s).replace(/'/g,"\\'");
   listEl.innerHTML = hist.map(h=>`
     <div class="hist-card" style="position:relative">
@@ -5727,6 +5710,27 @@ function renderHistorico(){
       <button class="hist-detalhe-btn" onclick="toggleHistDetalhe('${h._slug}')" style="width:100%;margin-top:10px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--gold);font-size:13px;font-weight:600;padding:10px;cursor:pointer;font-family:'Inter',sans-serif">📊 Ver gastos por categoria</button>
       <div id="hist-pizza-${h._slug}" style="display:none;margin-top:8px"></div>
     </div>`).join('');
+}
+
+// Gráfico "Mês a mês": Entrou x Saiu dos últimos 6 meses (os mesmos números dos cartões de cada mês).
+// O balão mostra quanto sobrou (entrou − saiu). O mês em andamento fica mais claro.
+function renderMesAMes(hist){
+  const seis = hist.slice(0, 6).reverse();
+  const e = estiloGrafico();
+  const saiu = h => r2((h.totalGastoDiario||0) + (h.totalFixo||0));
+  const leg = document.getElementById('hist-leg');
+  if(leg) leg.innerHTML = _legHtml([[e.in, 'Entrou'], [e.out, 'Saiu']]);
+  const curto = m => { const [n, a] = String(m).split(' '); return (n||'').slice(0,3) + (a && seis.some(h=>!String(h.mes).endsWith(a)) ? '/' + a.slice(2) : ''); };
+  const barra = { borderRadius:5, maxBarThickness:24, categoryPercentage:.62, barPercentage:.9 };
+  mkGrafico('chart-hist', 'bar', { labels: seis.map(h=>curto(h.mes)), datasets:[
+    { label:'Entrou', data:seis.map(h=>h.totalGanho||0), backgroundColor:seis.map(h=>h.atual ? _alfa(e.in, .45) : e.in), ...barra },
+    { label:'Saiu',   data:seis.map(saiu),               backgroundColor:seis.map(h=>h.atual ? _alfa(e.out, .45) : e.out), ...barra } ] },
+    opcoesGrafico(e, {callbacks:{
+      title: it => { const h = seis[it[0].dataIndex]; return h ? h.mes + (h.atual ? ' (em andamento)' : '') : ''; },
+      footer: it => { const h = seis[it[0].dataIndex]; return h ? 'Sobrou: ' + (e.oculto ? 'R$ ••••' : fmtSigned(r2((h.totalGanho||0) - saiu(h)))) : ''; } }}));
+  const num = document.getElementById('hist-num');
+  if(num) num.innerHTML = `<table><tr><th>Mês</th><th>Entrou</th><th>Saiu</th><th>Sobrou</th></tr>${seis.map(h=>
+    `<tr><td>${esc(h.mes)}</td><td>${fmt(h.totalGanho||0)}</td><td>${fmt(saiu(h))}</td><td>${fmtSigned(r2((h.totalGanho||0) - saiu(h)))}</td></tr>`).join('')}</table>`;
 }
 
 window.toggleHistDetalhe = function(key){
@@ -6439,38 +6443,146 @@ function carregarChartJs(){
   });
   return _chartJs;
 }
-function mkBar(id, labels, datasets){
-  if(!window.Chart){ carregarChartJs().then(()=>mkBar(id, labels, datasets)).catch(()=>{}); return; }
-  if(charts[id]) charts[id].destroy();
+// ── GRÁFICOS: um estilo só, com as cores do tema ───────────────────────────
+// Verde = entrou, coral = saiu, violeta = saldo, cinza tracejado = mês passado. As cores vêm das variáveis
+// do CSS (--c-in, --c-out, --c-saldo, --c-ref...), então o claro e o escuro ficam legíveis. Olho fechado =
+// o desenho continua, sem os números.
+function estiloGrafico(){
+  const cs = getComputedStyle(document.documentElement);
+  const v = n => cs.getPropertyValue(n).trim();
+  return { in:v('--c-in'), out:v('--c-out'), saldo:v('--c-saldo'), ref:v('--c-ref'), grid:v('--grid'), zero:v('--zero'),
+    tipBg:v('--tip-bg'), tipText:v('--tip-text'), texto:v('--text2'), texto3:v('--text3'),
+    oculto: valoresOcultos(), fonte:"'Inter', sans-serif",
+    semAnimar: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) };
+}
+// "R$ 1,5 mil" nos eixos (curto); o valor certo aparece ao tocar
+function rCurto(v){
+  const a = Math.abs(v), s = v < 0 ? '−' : '';
+  return a >= 1000 ? s + 'R$ ' + (a/1000).toLocaleString('pt-BR', {maximumFractionDigits:1}) + ' mil' : s + 'R$ ' + Math.round(a);
+}
+function _alfa(cor, a){ return /^#[0-9a-f]{6}$/i.test(cor) ? cor + Math.round(a*255).toString(16).padStart(2,'0') : cor; }
+function opcoesGrafico(e, extra){
+  extra = extra || {};
+  return {
+    responsive:true, maintainAspectRatio:false,
+    animation: e.semAnimar ? false : {duration:450},
+    interaction:{mode:'index', intersect:false},
+    plugins:{
+      legend:{display:false},
+      tooltip:{ backgroundColor:e.tipBg, titleColor:e.tipText, bodyColor:e.tipText, footerColor:e.tipText,
+        padding:10, cornerRadius:10, boxWidth:8, boxHeight:8, usePointStyle:true, caretSize:5,
+        titleFont:{family:e.fonte, weight:'600', size:12}, bodyFont:{family:e.fonte, size:12}, footerFont:{family:e.fonte, weight:'700', size:12},
+        callbacks:{ label: c => c.parsed.y == null ? null : ` ${c.dataset.label}: ${e.oculto ? 'R$ ••••' : fmt(c.parsed.y)}`, ...(extra.callbacks||{}) } }
+    },
+    scales:{
+      x:{ grid:{display:false}, border:{display:false},
+          ticks:{color:e.texto3, font:{family:e.fonte, size:10}, maxRotation:0, autoSkip:true, autoSkipPadding:10} },
+      y:{ grid:{color: c => (c.tick && c.tick.value === 0) ? e.zero : e.grid}, border:{display:false},
+          ticks:{color:e.texto3, font:{family:e.fonte, size:10}, maxTicksLimit:5, callback: v => e.oculto ? '' : rCurto(v)} }
+    }
+  };
+}
+// Desenha (ou atualiza no lugar, sem piscar) um gráfico do Chart.js. O Chart.js só baixa aqui.
+function mkGrafico(id, tipo, data, options){
+  if(!window.Chart){ carregarChartJs().then(()=>mkGrafico(id, tipo, data, options)).catch(()=>{}); return; }
   const ctx = document.getElementById(id);
   if(!ctx) return;
-  charts[id] = new Chart(ctx,{
-    type:'bar',
-    data:{labels, datasets},
-    options:{
-      responsive:true, maintainAspectRatio:false,
-      plugins:{legend:{labels:{color:'rgba(241,245,249,0.55)', font:{size:11, family:'Inter'}, boxWidth:10}}},
-      scales:{
-        x:{ticks:{color:'rgba(241,245,249,0.4)', font:{size:10}}, grid:{color:'rgba(148,163,184,0.08)'}},
-        y:{ticks:{color:'rgba(241,245,249,0.4)', font:{size:10},
-             callback:v=>'R$'+Number(v).toLocaleString('pt-BR')}, grid:{color:'rgba(148,163,184,0.08)'}}
-      }
-    }
-  });
+  const ch = charts[id];
+  if(ch && ch.canvas === ctx && ch.config.type === tipo){ ch.data = data; ch.options = options; ch.update('none'); return; }
+  if(ch) ch.destroy();
+  charts[id] = new Chart(ctx, {type:tipo, data, options});
+}
+function _legHtml(itens){
+  return itens.map(([cor, nome, tracejado])=>`<span><i style="${tracejado ? `border-top:2px dashed ${cor};height:0;background:none` : `background:${cor}`}"></i>${nome}</span>`).join('');
 }
 
+// Cartão de gráfico do mês (Início e Resumo): "Saldo dia a dia" x mês passado, ou "Entrou × saiu" por semana.
+let _grafModo = 'saldo';
+const _grafCartoes = new Map(); // id do cartão -> alvo
+window.trocarGrafico = function(m){
+  _grafModo = m === 'es' ? 'es' : 'saldo';
+  [..._grafCartoes].forEach(([elId, alvo])=>renderGraficoMes(elId, alvo));
+};
+function _semanasGrafico(s){
+  const sem = [];
+  for(let ini = 1; ini <= s.fim; ini += 7){
+    const fimS = Math.min(s.fim, ini + 6);
+    if(ini > s.ate) break;
+    const ds = s.dias.filter(d=>d.dia >= ini && d.dia <= fimS);
+    sem.push({ rot: ini === fimS ? String(ini) : `${ini}–${fimS}`,
+      entrou: r2(somaNum(ds.map(d=>d.entrou))), saiu: r2(somaNum(ds.map(d=>d.saiu))) });
+  }
+  return sem;
+}
+function renderGraficoMes(elId, alvo){
+  const el = document.getElementById(elId);
+  if(!el) return;
+  // guarda quem desenhar de novo ao trocar a aba do gráfico (um por cartão)
+  _grafCartoes.set(elId, alvo);
+  const mes = getMesAtivo(), ant = mesAnteriorDe(mes);
+  const s = serieDoMes(mes, alvo);
+  if(!s.dias.some(d=>d.n > 0)){ el.style.display = 'none'; return; }
+  const e = estiloGrafico();
+  const cid = 'graf-' + elId;
+  if(!document.getElementById(cid)){
+    el.innerHTML = `<div class="hc-tit"><h4 class="g-tit"></h4>
+        <div class="g-tabs" role="tablist"><button type="button" data-m="saldo" onclick="trocarGrafico('saldo')">Saldo</button><button type="button" data-m="es" onclick="trocarGrafico('es')">Entrou × saiu</button></div></div>
+      <div class="g-leg"></div>
+      <div class="g-box"><canvas id="${cid}" role="img"></canvas></div>
+      <button type="button" class="g-num-btn" onclick="const t=this.nextElementSibling; t.hidden=!t.hidden; this.textContent=t.hidden?'Ver em números':'Esconder números'">Ver em números</button>
+      <div class="g-num" hidden></div>`;
+  }
+  el.querySelectorAll('.g-tabs button').forEach(b=>{ const on = b.dataset.m === _grafModo; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+  const nomeAnt = ant.split(' ')[0].toLowerCase();
+  const tit = el.querySelector('.g-tit'), leg = el.querySelector('.g-leg'), num = el.querySelector('.g-num');
+  const cv = document.getElementById(cid);
+  if(_grafModo === 'saldo'){
+    const p = serieDoMes(ant, alvo);
+    const temAnt = p.dias.some(d=>d.n > 0);
+    const labels = Array.from({length:s.fim}, (_,i)=>String(i+1));
+    const atual = labels.map((_,i)=> i < s.dias.length ? s.dias[i].saldo : null);
+    const passado = temAnt ? labels.map((_,i)=> (p.dias[Math.min(i, p.dias.length-1)] || {}).saldo ?? null) : [];
+    tit.textContent = 'Saldo dia a dia';
+    leg.innerHTML = _legHtml([[e.saldo, 'Este mês'], ...(temAnt ? [[e.ref, 'Mês passado (' + nomeAnt + ')', true]] : [])]);
+    const sets = [{ label:'Este mês', data:atual, borderColor:e.saldo, backgroundColor:_alfa(e.saldo, .12), fill:'origin',
+      borderWidth:2.5, tension:.3, pointRadius:0, pointHoverRadius:4, pointHoverBackgroundColor:e.saldo, spanGaps:false }];
+    if(temAnt) sets.push({ label:'Em ' + nomeAnt, data:passado, borderColor:e.ref, borderDash:[5,4], borderWidth:1.6,
+      tension:.3, pointRadius:0, pointHoverRadius:3, fill:false });
+    mkGrafico(cid, 'line', {labels, datasets:sets}, opcoesGrafico(e, {callbacks:{ title: it => 'Dia ' + it[0].label }}));
+    cv.setAttribute('aria-label', `Saldo dia a dia de ${mes}` + (temAnt ? `, comparado com ${nomeAnt}` : ''));
+    const comMov = s.dias.filter(d=>d.n > 0);
+    num.innerHTML = `<table><tr><th>Dia</th><th>Entrou</th><th>Saiu</th><th>Saldo</th></tr>${comMov.map(d=>
+      `<tr><td>${d.dia}</td><td>${fmt(d.entrou)}</td><td>${fmt(d.saiu)}</td><td>${fmtSigned(d.saldo)}</td></tr>`).join('')}</table>`;
+  } else {
+    const sem = _semanasGrafico(s);
+    tit.textContent = 'Entrou × saiu por semana';
+    leg.innerHTML = _legHtml([[e.in, 'Entrou'], [e.out, 'Saiu']]);
+    const barra = { borderRadius:5, maxBarThickness:22, categoryPercentage:.62, barPercentage:.9 };
+    mkGrafico(cid, 'bar', { labels: sem.map(x=>x.rot), datasets:[
+      { label:'Entrou', data:sem.map(x=>x.entrou), backgroundColor:e.in, ...barra },
+      { label:'Saiu',   data:sem.map(x=>x.saiu),   backgroundColor:e.out, ...barra } ] },
+      opcoesGrafico(e, {callbacks:{ title: it => 'Dias ' + it[0].label,
+        footer: it => { const x = sem[it[0].dataIndex]; return x ? 'Sobrou: ' + (e.oculto ? 'R$ ••••' : fmtSigned(r2(x.entrou - x.saiu))) : ''; } }}));
+    cv.setAttribute('aria-label', `Entrou e saiu por semana em ${mes}`);
+    num.innerHTML = `<table><tr><th>Dias</th><th>Entrou</th><th>Saiu</th><th>Sobrou</th></tr>${sem.map(x=>
+      `<tr><td>${x.rot}</td><td>${fmt(x.entrou)}</td><td>${fmt(x.saiu)}</td><td>${fmtSigned(r2(x.entrou - x.saiu))}</td></tr>`).join('')}</table>`;
+  }
+  el.style.display = '';
+}
+
+// Barras simples (legenda em cima), já com as cores do tema
+function mkBar(id, labels, datasets){
+  const e = estiloGrafico(), o = opcoesGrafico(e);
+  o.plugins.legend = {display:true, labels:{color:e.texto, font:{size:11, family:e.fonte}, boxWidth:10, usePointStyle:true}};
+  mkGrafico(id, 'bar', {labels, datasets}, o);
+}
 function mkDoughnut(id, labels, data, colors){
-  if(!window.Chart){ carregarChartJs().then(()=>mkDoughnut(id, labels, data, colors)).catch(()=>{}); return; }
-  if(charts[id]) charts[id].destroy();
-  const ctx = document.getElementById(id);
-  if(!ctx) return;
-  charts[id] = new Chart(ctx,{
-    type:'doughnut',
-    data:{labels, datasets:[{data, backgroundColor:colors, borderWidth:0, hoverOffset:8}]},
-    options:{
-      responsive:true, maintainAspectRatio:false, cutout:'68%',
-      plugins:{legend:{position:'right', labels:{color:'rgba(241,245,249,0.6)', font:{size:11, family:'Inter'}, boxWidth:10}}}
-    }
+  const e = estiloGrafico();
+  mkGrafico(id, 'doughnut', {labels, datasets:[{data, backgroundColor:colors, borderWidth:0, hoverOffset:8}]}, {
+    responsive:true, maintainAspectRatio:false, cutout:'68%', animation: e.semAnimar ? false : {duration:450},
+    plugins:{legend:{position:'right', labels:{color:e.texto, font:{size:11, family:e.fonte}, boxWidth:10}},
+      tooltip:{backgroundColor:e.tipBg, titleColor:e.tipText, bodyColor:e.tipText,
+        callbacks:{label: c => ` ${c.label}: ${e.oculto ? 'R$ ••••' : fmt(c.parsed)}`}}}
   });
 }
 
@@ -8110,6 +8222,33 @@ html[data-theme="light"]{
 .card-title{font-family:var(--fonte-marca);font-size:15px;color:var(--text)}
 .sec-mini{font-family:var(--fonte-marca);font-size:14px;color:var(--text)}
 .sec-mini span+span{font-family:'Inter',sans-serif;font-size:12px;color:var(--text2)}
+/* gráficos (um estilo só) */
+.g-tabs{display:flex;background:var(--surface2);border-radius:10px;padding:3px;gap:2px;flex-shrink:0}
+.g-tabs button{font:600 11.5px 'Inter',sans-serif;border:none;background:none;color:var(--text2);padding:5px 9px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.g-tabs button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.g-leg{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--text2);margin:-4px 0 8px}
+.g-leg span{display:inline-flex;align-items:center;gap:6px}
+.g-leg i{display:inline-block;width:14px;height:8px;border-radius:2px}
+.g-box{position:relative;height:180px}
+.g-num-btn{font:600 12px 'Inter',sans-serif;color:var(--gold);background:none;border:none;cursor:pointer;padding:8px 0 0}
+.g-num{margin-top:6px;max-height:240px;overflow:auto}
+.g-num table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.g-num th{text-align:right;color:var(--text3);font-weight:600;padding:4px 4px;border-bottom:1px solid var(--border)}
+.g-num td{text-align:right;color:var(--text2);padding:5px 4px;border-bottom:1px solid var(--border);white-space:nowrap}
+.g-num th:first-child,.g-num td:first-child{text-align:left}
+#hist-evolucao > .hcard{margin-bottom:12px}
+/* para onde foi o dinheiro (barras no lugar da pizza) */
+.cat-wrap{border-radius:18px;box-shadow:var(--sombra-card)}
+.cat-solto{padding:4px 2px 0}
+.cat-l{display:flex;align-items:center;gap:10px;padding:7px 0}
+.cat-e{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+.cat-i{flex:1;min-width:0}
+.cat-h{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;color:var(--text)}
+.cat-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cat-h b{white-space:nowrap;font-weight:700}
+.cat-bar{height:6px;border-radius:4px;background:var(--surface3);margin-top:5px;overflow:hidden}
+.cat-bar i{display:block;height:100%;border-radius:4px;width:0;transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.cat-p{font-size:11.5px;font-weight:700;color:var(--text3);width:34px;text-align:right;flex-shrink:0}
 /* valores escondidos */
 html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
 @media (prefers-reduced-motion: reduce){
@@ -8495,6 +8634,7 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
         </div>
 
 
+        <div class="card hcard" id="rs-grafico" style="display:none"></div>
         <div id="resumo-pizza-chart-solo"></div>
         <div id="rs-limites"></div>
         <div id="rs-dias-semana"></div>
@@ -8540,6 +8680,7 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
         <div class="sec-mini" id="rg-cada-titulo"><span>Cada um</span></div>
         <div id="resumo-membros-lista"></div>
 
+        <div class="card hcard" id="rg-grafico" style="display:none"></div>
         <div id="resumo-pizza-chart-grupo"></div>
         <div id="rg-limites"></div>
         <div id="rg-dias-semana"></div>
@@ -8551,9 +8692,12 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
       <div class="sec-mini" style="margin-top:18px"><span>Mês a mês</span></div>
       <!-- Evolução mensal -->
       <div id="hist-evolucao">
-        <div class="card">
-          <div class="card-title">Evolução mensal</div>
-          <div class="chart-wrap-tall"><canvas id="chart-hist"></canvas></div>
+        <div class="card hcard">
+          <div class="hc-tit"><h4>Entrou × saiu</h4><small>últimos 6 meses</small></div>
+          <div class="g-leg" id="hist-leg"></div>
+          <div class="g-box"><canvas id="chart-hist" role="img" aria-label="Entrou e saiu nos últimos 6 meses"></canvas></div>
+          <button type="button" class="g-num-btn" onclick="const t=this.nextElementSibling; t.hidden=!t.hidden; this.textContent=t.hidden?'Ver em números':'Esconder números'">Ver em números</button>
+          <div class="g-num" id="hist-num" hidden></div>
         </div>
 
         <div id="hist-lista">
