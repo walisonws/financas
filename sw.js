@@ -1,7 +1,7 @@
-// Provifin — service worker
+// Moevo — service worker
 // Abre na hora com a cópia guardada no celular e baixa a versão nova por trás.
 // Quando chega versão nova, avisa a tela (aparece "Nova versão — toque para atualizar").
-const CACHE = 'provifin-v4';
+const CACHE = 'moevo-v1';
 const BASE = '/financas/';
 const APP = [BASE, BASE + 'manifest.json', BASE + 'icon.svg'];
 const LIBS = [

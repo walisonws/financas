@@ -1,8 +1,8 @@
 {
   "id": "/financas/",
-  "name": "Provifin",
-  "short_name": "Provifin",
-  "description": "Provifin — finanças com propósito. Controle financeiro pra quem ganha por dia, sozinho ou a dois.",
+  "name": "Moevo",
+  "short_name": "Moevo",
+  "description": "Moevo — finanças com propósito. Controle financeiro pra quem ganha por dia, sozinho ou a dois.",
   "start_url": "/financas/",
   "scope": "/financas/",
   "display": "standalone",
