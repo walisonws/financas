@@ -1,24 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Provifin — ícone: o "P" com a moeda dourada (redesenhado da logo oficial) -->
+  <!-- Moevo — ícone: o "M" que sobe como seta até a moeda dourada (Esboço 1, 18/12/2026) -->
   <defs>
-    <linearGradient id="pv-tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2B1B52"/>
-      <stop offset="1" stop-color="#1C1136"/>
+    <linearGradient id="mv-tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2A1658"/>
+      <stop offset="1" stop-color="#5B3BE0"/>
     </linearGradient>
-    <clipPath id="pv-clip"><rect width="512" height="512" rx="112"/></clipPath>
+    <clipPath id="mv-clip"><rect width="512" height="512" rx="112"/></clipPath>
   </defs>
-  <g clip-path="url(#pv-clip)">
-    <rect width="512" height="512" fill="url(#pv-tile)"/>
-    <circle cx="392" cy="125" r="135" fill="#301B60"/>
+  <g clip-path="url(#mv-clip)">
+    <rect width="512" height="512" fill="url(#mv-tile)"/>
   </g>
-  <!-- P -->
-  <path fill="#F6F4FF" fill-rule="evenodd" d="
-    M 210 183 H 301 A 56 56 0 0 1 357 239 V 272 A 56 56 0 0 1 301 328 H 245 V 407
-    A 27 27 0 0 1 218 434 H 210 A 27 27 0 0 1 183 407 V 210 A 27 27 0 0 1 210 183 Z
-    M 249 241 A 14 14 0 0 0 235 255 V 291 A 14 14 0 0 0 249 305 H 294 A 14 14 0 0 0 308 291 V 255 A 14 14 0 0 0 294 241 Z"/>
-  <!-- moeda -->
-  <circle cx="271.5" cy="273" r="24" fill="#E3C13C"/>
-  <circle cx="271.5" cy="273" r="15" fill="none" stroke="#B8932A" stroke-width="3"/>
-  <!-- traço dourado -->
-  <rect x="145" y="444" width="235" height="6" rx="3" fill="#C9A94A"/>
+  <g id="mv-desenho" transform="translate(11 -4)">
+    <!-- M que sobe -->
+    <path d="M 105 389 V 205 L 207 307 L 310 194" fill="none" stroke="#F6F4FF" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- moeda -->
+    <circle cx="356" cy="159" r="51" fill="#F2C94C"/>
+    <circle cx="356" cy="159" r="27" fill="none" stroke="#C99A1C" stroke-width="10"/>
+  </g>
 </svg>
