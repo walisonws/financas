@@ -1,6 +1,6 @@
-# Provifin (antes "Grana Pro") — anotações do projeto
+# Moevo (antes "Provifin" e "Grana Pro") — anotações do projeto
 
-App de finanças do casal (PWA). Nome desde 07/12/2026: **Provifin — Finanças com propósito**. Site: https://walisonws.github.io/financas/
+App de finanças do casal (PWA). Nome desde 18/12/2026: **Moevo — Finanças com propósito** (de 07/12 a 18/12/2026 foi "Provifin"). Site: https://walisonws.github.io/financas/
 Repositório: walisonws/financas. Fazer push na `main` publica no GitHub Pages (leva ~1 min).
 
 ## Estrutura
@@ -16,12 +16,25 @@ Repositório: walisonws/financas. Fazer push na `main` publica no GitHub Pages (
 - `.github/workflows/acordar-banco-studio.yml` — **não é do Grana Pro**: só hospeda o despertador do
   banco do site Studio Lady's (projeto separado, anotações em `Documents\StudioLadys`). Não mexer ao trabalhar no app.
 
-## Marca Provifin (desde 07/12/2026)
-- Logo oficial do dono: `marca/provifin-logo-original.jpg`. Ícone redesenhado em vetor: `icon.svg` (o "P" com a moeda);
-  PNGs/ICO saem dele (renderizados pelo Chrome headless). `og-image.png` = a logo oficial sobre o fundo noite.
+## Marca Moevo (desde 18/12/2026)
+- Nome **Moevo** (moeda + evolução), lema **Finanças com propósito**. O dono escolheu o "Esboço 1 — Roxo que sobe"
+  entre 3 (design em `docs/superpowers/specs/2026-12-18-marca-moevo-design.md`).
+- Ícone `icon.svg`: "M" cujo último traço sobe como seta até a moeda dourada (`#F2C94C`, aro `#C99A1C`), fundo
+  `#2A1658 → #5B3BE0`. PNGs (192/512 com cantos transparentes; 180 e maskable quadrados cheios, maskable com o desenho
+  em 78%), `favicon.ico` (16/32/48, traço mais grosso) e `og-image.png` (ícone + "Moevo" + lema) saem dele pelo Chrome
+  headless + Pillow.
 - Cores (variáveis no topo do CSS): noite `#170C2C`, ameixa `#241745`, violeta `#301B60`, lavanda `#B7A5F1`,
-  ouro `#E3C13C` (só a moeda/detalhes), gelo `#F6F4FF`. Botões: `#4E30C4 → #7356EC`. Topo do app escuro nos dois temas.
-- Fontes: **Quicksand** (nome, títulos, `--fonte-marca`) e **Inter** (números e texto).
+  ouro `#F2C94C`, gelo `#F6F4FF`. Botões: `#4E30C4 → #7356EC`. Topo do app escuro nos dois temas. (Os dourados fixos
+  do Modo Jogo continuam `#E3C13C`.)
+- Fontes: **Sora** (nome, títulos, `--fonte-marca`) e **Inter** (números e texto).
+- Painel (`admin.html`) também se chama "Painel Moevo". `sw.js`: `CACHE = 'moevo-v1'`.
+- **Aviso da troca de nome** (`avisarNomeNovo`, janela `modal-nome-novo`): quem já usava vê uma vez por aparelho
+  "O Provifin agora se chama Moevo" (`grana_aviso_moevo`, fica no aparelho ao sair). Conta com `info.criado` de
+  18/12/2026 em diante não vê.
+- iPhone: quem já instalou só vê o ícone/nome novos depois de apagar e adicionar de novo à tela de início. Android troca sozinho (pode levar dias).
+- Ainda com "Provifin" (para depois): vídeo dos Reels (`video/entrega/Provifin-reels.mp4`) e `marca/guia-da-marca.html`.
+- Logo antiga do dono guardada em `marca/provifin-logo-original.jpg` (não apagar). A chave `provifin_auto_atualizou`
+  (sessionStorage) ficou com o nome antigo de propósito.
 - Chaves do aparelho continuam `grana_*`/`granapro_tema` (não trocar: perderia o login e o tema de quem já usa).
 
 ## Login e segurança (desde dez/2026)
