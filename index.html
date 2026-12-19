@@ -72,6 +72,7 @@ let _tabAtiva = 0;
 let _customCats = [];
 let _catMeta = {}; // overrides de emoji das categorias PADRÃO (grupos/{code}/categoriasMeta)
 let _info = { plano:'free', validoAte:0 }; // dados de assinatura do grupo
+let _infoChegou = false;   // o info da conta (com a data de criação) já veio do banco nesta abertura
 let _metaMensal = 0;
 let _cofrinho = null;
 let _cofreMovs = [];       // histórico do cofrinho: quem guardou/tirou (grupos/{code}/cofrinhoMovs)
@@ -1239,7 +1240,7 @@ function _falhouDados(k, err){
 function escutarDados(){
   _dados = { ganhos:[], gastos:[], fixos:[], historico:[], caixa:{} };
   _dadosFrescos = false; _chegados = new Set(); _falhou = new Set(); _pendentes = {}; clearTimeout(_frescosTimer); _frescosTimer = null;
-  _aoVivo = new Set(); _completosFeito = false;
+  _aoVivo = new Set(); _completosFeito = false; _infoChegou = false;
   _fixosDoBanco = false; _fixosGenMes = null;
   _retomarApagar(); // apagou e fechou o app antes de chegar ao banco: termina de apagar
   _copiaNaTela = lerCacheDados();
@@ -1251,6 +1252,7 @@ function escutarDados(){
   onValue(ref(db,`grupos/${grupoCode}/info`), snap=>{
     guardarCache();
     const v = snap.val() || {};
+    _infoChegou = true;
     if(v.plano && typeof v.plano === 'object'){
       // Conserto: uma versão (dez/2026) gravou as metas do dia em info/plano/{pid},
       // por cima do plano da assinatura. Move as metas pra planoDia e devolve o plano.
@@ -3339,11 +3341,13 @@ window.escolherModo = function(m){
 // Troca de nome (18/12/2026): quem já usava o Provifin vê uma vez, neste aparelho, que agora é Moevo.
 // Conta criada depois da troca não vê. Se outra janela estiver aberta, tenta na próxima abertura.
 const NOME_NOVO_EM = new Date(2026, 11, 18).getTime();
-function avisarNomeNovo(){
+function avisarNomeNovo(tentativa=0){
   try{ if(localStorage.getItem('grana_aviso_moevo')) return; }catch(e){ return; }
-  const criado = (_info||{}).criado;
-  if(criado && criado >= NOME_NOVO_EM){ try{ localStorage.setItem('grana_aviso_moevo','1'); }catch(e){} return; }
   setTimeout(()=>{
+    // Sem o info do banco não dá para saber se a conta é nova: espera um pouco (até ~10 s) e desiste.
+    if(!_infoChegou){ if(tentativa < 10) avisarNomeNovo(tentativa+1); return; }
+    const criado = (_info||{}).criado;
+    if(criado && criado >= NOME_NOVO_EM){ try{ localStorage.setItem('grana_aviso_moevo','1'); }catch(e){} return; }
     if(!meuPerfil || document.querySelector('.modal-overlay.show')) return;
     document.getElementById('modal-nome-novo')?.classList.add('show');
   }, 900);
