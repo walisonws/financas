@@ -1171,7 +1171,7 @@ function limparCacheDados(){
 }
 // Sair da conta: apaga do aparelho tudo que é da conta (login salvo, cópia dos dados, metas, avisos vistos).
 // Fica só o que é do aparelho: tema, Simples/Jogo, o olho (valores escondidos) e o convite de instalar.
-const _FICA_NO_APARELHO = ['grana_jogo','grana_instalar_fechado','grana_ocultar'];
+const _FICA_NO_APARELHO = ['grana_jogo','grana_instalar_fechado','grana_ocultar','grana_aviso_moevo'];
 let _saindo = false;   // "Sair da conta" em andamento (os avisos de "sem permissão" do banco são esperados)
 function limparDadosConta(){
   // Para de gravar a cópia antes de apagar (senão o "gravar ao fechar a página" escreveria de novo).
@@ -1215,6 +1215,7 @@ function _aplicarPendentes(){
 function _aposDadosCompletos(){
   if(_completosFeito || !_dadosCompletos()) return;
   _completosFeito = true;
+  avisarNomeNovo();
   // Avisa das contas a vencer (dá 2s para a pessoa ver o app antes de pedir permissão)
   setTimeout(()=>{ if(isPro()) solicitarNotificacoes().then(ok=>{ if(ok) verificarNotificacoesBills(); }); }, 2000);
 }
@@ -3334,6 +3335,22 @@ window.escolherModo = function(m){
     showToast('🎮 Bem-vindo ao Modo Jogo!');
     if(!Number(((_rendaJogo||{})[meuPerfil]||{}).renda)) setTimeout(abrirDesafio, 700);
   }
+};
+// Troca de nome (18/12/2026): quem já usava o Provifin vê uma vez, neste aparelho, que agora é Moevo.
+// Conta criada depois da troca não vê. Se outra janela estiver aberta, tenta na próxima abertura.
+const NOME_NOVO_EM = new Date(2026, 11, 18).getTime();
+function avisarNomeNovo(){
+  try{ if(localStorage.getItem('grana_aviso_moevo')) return; }catch(e){ return; }
+  const criado = (_info||{}).criado;
+  if(criado && criado >= NOME_NOVO_EM){ try{ localStorage.setItem('grana_aviso_moevo','1'); }catch(e){} return; }
+  setTimeout(()=>{
+    if(!meuPerfil || document.querySelector('.modal-overlay.show')) return;
+    document.getElementById('modal-nome-novo')?.classList.add('show');
+  }, 900);
+}
+window.fecharNomeNovo = function(){
+  try{ localStorage.setItem('grana_aviso_moevo','1'); }catch(e){}
+  _fecharOverlay('modal-nome-novo');
 };
 let _escolhaPedida = false;
 function pedirEscolhaJogo(){
@@ -9421,6 +9438,18 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
     <div id="jornada-corpo"></div>
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="fecharJornada()">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-nome-novo" onclick="if(event.target===this)fecharNomeNovo()">
+  <div class="modal-card" style="max-width:360px;text-align:center">
+    <div class="modal-handle"></div>
+    <img src="icon.svg" alt="" style="width:72px;height:72px;border-radius:18px;margin:4px auto 12px;display:block"/>
+    <div class="modal-titulo">O Provifin agora se chama Moevo</div>
+    <div class="modal-sub" style="margin-bottom:18px">Novo nome e novo ícone. Seus lançamentos, contas e metas continuam todos aqui, do mesmo jeito.</div>
+    <div class="modal-actions">
+      <button class="modal-btn" style="background:var(--pri-grad);color:#fff" onclick="fecharNomeNovo()">Entendi</button>
     </div>
   </div>
 </div>
