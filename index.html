@@ -6,33 +6,33 @@
 <meta name="theme-color" content="#241745"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
-<meta name="apple-mobile-web-app-title" content="Provifin"/>
+<meta name="apple-mobile-web-app-title" content="Moevo"/>
 <link rel="manifest" href="manifest.json"/>
 <link rel="icon" href="favicon.ico" sizes="any"/>
 <link rel="icon" type="image/svg+xml" href="icon.svg"/>
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png"/>
 <!-- Preview do link (WhatsApp, Instagram, Facebook, X) -->
-<meta name="description" content="Provifin — finanças com propósito. Controle financeiro pra quem ganha por dia. Meta do dia, contas fixas, parcelas e cofrinho — sozinho ou em casal."/>
+<meta name="description" content="Moevo — finanças com propósito. Controle financeiro pra quem ganha por dia. Meta do dia, contas fixas, parcelas e cofrinho — sozinho ou em casal."/>
 <meta property="og:type" content="website"/>
 <meta property="og:locale" content="pt_BR"/>
-<meta property="og:site_name" content="Provifin"/>
-<meta property="og:title" content="Provifin - Controle financeiro pra quem ganha por dia"/>
+<meta property="og:site_name" content="Moevo"/>
+<meta property="og:title" content="Moevo - Controle financeiro pra quem ganha por dia"/>
 <meta property="og:description" content="Saiba quanto pode gastar hoje, quando fica livre das parcelas e quanto sobra no mês. Sozinho ou em casal. Teste grátis."/>
 <meta property="og:url" content="https://walisonws.github.io/financas/"/>
-<meta property="og:image" content="https://walisonws.github.io/financas/og-image.png?v=provifin"/>
+<meta property="og:image" content="https://walisonws.github.io/financas/og-image.png?v=moevo"/>
 <meta property="og:image:type" content="image/png"/>
 <meta property="og:image:width" content="1200"/>
 <meta property="og:image:height" content="630"/>
-<meta property="og:image:alt" content="Provifin — finanças com propósito"/>
+<meta property="og:image:alt" content="Moevo — finanças com propósito"/>
 <meta name="twitter:card" content="summary_large_image"/>
-<meta name="twitter:title" content="Provifin - Controle financeiro pra quem ganha por dia"/>
+<meta name="twitter:title" content="Moevo - Controle financeiro pra quem ganha por dia"/>
 <meta name="twitter:description" content="Saiba quanto pode gastar hoje, quando fica livre das parcelas e quanto sobra no mês. Sozinho ou em casal. Teste grátis."/>
-<meta name="twitter:image" content="https://walisonws.github.io/financas/og-image.png?v=provifin"/>
+<meta name="twitter:image" content="https://walisonws.github.io/financas/og-image.png?v=moevo"/>
 <script>try{var _t=localStorage.getItem('granapro_tema');if(_t!=='escuro')document.documentElement.setAttribute('data-theme','light');var _m=document.querySelector('meta[name=theme-color]');if(_m)_m.setAttribute('content',_t==='escuro'?'#170c2c':'#241745');}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet"/>
-<title>Provifin — Finanças com propósito</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet"/>
+<title>Moevo — Finanças com propósito</title>
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
@@ -864,7 +864,7 @@ window.abrirLogin = function(modo){
   document.getElementById('btn-esqueci').style.display = modo==='entrar' ? 'block' : 'none';
   if(modo==='migrar'){
     t.textContent = 'Proteja sua conta';
-    sub.innerHTML = 'Agora o Provifin tem senha. Crie seu e-mail e senha <b>uma vez só</b>. Seus lançamentos continuam todos aqui.';
+    sub.innerHTML = 'Agora o Moevo tem senha. Crie seu e-mail e senha <b>uma vez só</b>. Seus lançamentos continuam todos aqui.';
     btn.textContent = 'Criar senha e continuar';
     troca.innerHTML = 'Já criou sua senha em outro aparelho?<a onclick="abrirLogin(\'entrar\')">Entrar</a>';
   } else if(modo==='criar'){
@@ -5524,13 +5524,13 @@ window.exportarPlanilha = async function(){
   const totais = ['', ['','','','Total de entradas','',num(tIn),''].join(';'), ['','','','Total gasto (inclui fixas pagas)','',num(tOut),''].join(';')];
   const csv = '﻿' + [cab.join(';'), ...corpo, ...totais].join('\r\n');
 
-  const arquivo = `provifin-${mesSlugDe(getMesAtivo())}.csv`;
+  const arquivo = `moevo-${mesSlugDe(getMesAtivo())}.csv`;
   const blob = new Blob([csv], { type:'text/csv;charset=utf-8' });
   // No celular, abre o menu de compartilhar (salvar em Arquivos, mandar no WhatsApp...)
   try{
     const file = new File([blob], arquivo, { type:'text/csv' });
     if(navigator.canShare && navigator.canShare({ files:[file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)){
-      await navigator.share({ files:[file], title:`Provifin — ${getMesAtivo()}` });
+      await navigator.share({ files:[file], title:`Moevo — ${getMesAtivo()}` });
       return;
     }
   }catch(e){ if(e && e.name==='AbortError') return; }
@@ -6077,8 +6077,8 @@ function abrirAgenda({titulo, texto, inicio, regra}){
     window.open(u, '_blank');
     return;
   }
-  const ics = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Provifin//PT-BR','BEGIN:VEVENT',
-    'UID:provifin-'+Date.now()+'@provifin','DTSTAMP:'+_icsData(new Date()),
+  const ics = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Moevo//PT-BR','BEGIN:VEVENT',
+    'UID:moevo-'+Date.now()+'@moevo','DTSTAMP:'+_icsData(new Date()),
     'DTSTART:'+_icsData(inicio),'DTEND:'+_icsData(fim),'RRULE:'+regra,
     'SUMMARY:'+titulo,'DESCRIPTION:'+texto.replace(/\n/g,'\\n'),'URL:https://walisonws.github.io/financas/',
     'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:PT0M','DESCRIPTION:'+titulo,'END:VALARM',
@@ -6089,7 +6089,7 @@ window.agendarLembreteDiario = async function(){
   const hora = (document.getElementById('lemb-hora')?.value || meuLemb().diarioHora || '20:00');
   const [h,m] = hora.split(':').map(Number);
   const ini = new Date(); ini.setHours(h||20, m||0, 0, 0);
-  abrirAgenda({ titulo:'💜 Provifin: lançar o dia', texto:'Já lançou o que entrou e o que saiu hoje? Leva 1 minuto.', inicio:ini, regra:'FREQ=DAILY' });
+  abrirAgenda({ titulo:'💜 Moevo: lançar o dia', texto:'Já lançou o que entrou e o que saiu hoje? Leva 1 minuto.', inicio:ini, regra:'FREQ=DAILY' });
   try{ await salvarLemb({ diarioHora:hora, agendaDiario:Date.now() }); }catch(e){}
 };
 window.agendarLembreteDAS = function(){
@@ -6358,13 +6358,13 @@ window.abrirAssinar = function(motivo){
   const fim = !isPro();
   document.getElementById('ass-titulo').textContent = motivo==='lancar'
     ? ((_info||{}).plano==='trial' ? 'Seu teste grátis acabou' : 'Seu plano venceu')
-    : 'Libere o Provifin';
+    : 'Libere o Moevo';
   document.getElementById('ass-sub').innerHTML = (fim ? 'Seus lançamentos estão todos guardados e você continua vendo tudo. ' : '')
-    + `Para continuar lançando, libere o Provifin${PRECO_ANUAL ? ` por <b>${PRECO_ANUAL}</b>` : ''}, <b>pagamento único</b>: paga uma vez e usa para sempre.`;
+    + `Para continuar lançando, libere o Moevo${PRECO_ANUAL ? ` por <b>${PRECO_ANUAL}</b>` : ''}, <b>pagamento único</b>: paga uma vez e usa para sempre.`;
   document.getElementById('ass-codigo').textContent = grupoCode || '';
   document.getElementById('ass-dica').textContent = LINK_MERCADO_PAGO ? 'Mande junto com o comprovante, para liberarmos a sua conta' : 'Mande este código no WhatsApp para liberarmos';
   const zap = `https://wa.me/${WHATSAPP_DONO}?text=` + encodeURIComponent(
-    `Oi! ${LINK_MERCADO_PAGO ? 'Paguei' : 'Quero liberar'} o Provifin (pagamento único de ${PRECO_ANUAL}).\nNome: ${meuNome||'-'}\nCódigo: ${grupoCode||'-'}`);
+    `Oi! ${LINK_MERCADO_PAGO ? 'Paguei' : 'Quero liberar'} o Moevo (pagamento único de ${PRECO_ANUAL}).\nNome: ${meuNome||'-'}\nCódigo: ${grupoCode||'-'}`);
   const pagar = document.getElementById('ass-pagar');
   pagar.style.display = LINK_MERCADO_PAGO ? 'block' : 'none';
   pagar.href = LINK_MERCADO_PAGO || '#';
@@ -6396,7 +6396,7 @@ window.compartilharResumo = async function(){
   const saldo = r2(caixaMes + tG - tD - tF);
 
   const texto = [
-    `📊 *Provifin — ${periodoLabel}*`,
+    `📊 *Moevo — ${periodoLabel}*`,
     `👤 ${meuNome}`,
     ``,
     `💰 Recebi: ${fmt(tG)} (${ganhos.length})`,
@@ -6406,16 +6406,16 @@ window.compartilharResumo = async function(){
   ].join('\n');
 
   if(navigator.share){
-    try{ await navigator.share({title:'Provifin — '+periodoLabel, text:texto}); return; }catch(e){}
+    try{ await navigator.share({title:'Moevo — '+periodoLabel, text:texto}); return; }catch(e){}
   }
   try{ await navigator.clipboard.writeText(texto); showToast('Resumo copiado!'); }
   catch(e){ showToast('Não foi possível compartilhar','error'); }
 }
 
 window.compartilharCodigoTexto = async function(codigo){
-  const texto = `Meu código do Provifin: *${codigo}*\n\nPara entrar na minha conta:\n1) Abra o link: https://walisonws.github.io/financas/\n2) Crie seu e-mail e senha\n3) Toque em "Recebi um código" e digite o código acima`;
+  const texto = `Meu código do Moevo: *${codigo}*\n\nPara entrar na minha conta:\n1) Abra o link: https://walisonws.github.io/financas/\n2) Crie seu e-mail e senha\n3) Toque em "Recebi um código" e digite o código acima`;
   if(navigator.share){
-    try{ await navigator.share({title:'Provifin', text:texto}); return; }catch(e){}
+    try{ await navigator.share({title:'Moevo', text:texto}); return; }catch(e){}
   }
   try{ await navigator.clipboard.writeText(codigo); showToast('Código copiado!'); }
   catch(e){ showToast('Código: '+codigo); }
@@ -6793,7 +6793,7 @@ function verificarNotificacoesBills(){
 
   const nomes = proximas.map(f=>`${f.nome} (dia ${f.dia})`).join(', ');
   try {
-    new Notification('⚠️ Provifin — Contas a vencer', {
+    new Notification('⚠️ Moevo — Contas a vencer', {
       body: nomes,
       icon: '/financas/icon.svg'
     });
@@ -6838,10 +6838,10 @@ init();
 /* Tema ESCURO: preto com roxo. (as variáveis --gold* são a cor de destaque do
    app — o nome ficou da primeira versão dourada; hoje o destaque é roxo) */
 :root{
-  /* Provifin — cores da marca (tiradas da logo): noite #170C2C · ameixa #241745 · violeta #301B60
-     · lavanda #B7A5F1 · ouro #E3C13C · gelo #F6F4FF. Fontes: Quicksand (marca/títulos) e Inter (números/texto). */
-  --noite:#170c2c; --ameixa:#241745; --violeta:#301b60; --lavanda:#b7a5f1; --ouro:#e3c13c; --gelo:#f6f4ff;
-  --fonte-marca:'Quicksand','Inter',sans-serif;
+  /* Moevo — cores da marca (desde 18/12/2026): noite #170C2C · ameixa #241745 · violeta #301B60
+     · lavanda #B7A5F1 · ouro #F2C94C · gelo #F6F4FF. Fontes: Sora (marca/títulos) e Inter (números/texto). */
+  --noite:#170c2c; --ameixa:#241745; --violeta:#301b60; --lavanda:#b7a5f1; --ouro:#f2c94c; --gelo:#f6f4ff;
+  --fonte-marca:'Sora','Inter',sans-serif;
   --bg:#170c2c;
   --surface:#211539;
   --surface2:#2a1c48;
@@ -8428,7 +8428,7 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
 <div class="screen" id="tela-boas-vindas">
   <div class="bv-logo-wrap">
     <img class="bv-icone" src="icon.svg" alt=""/>
-    <div class="bv-titulo">Provifin</div>
+    <div class="bv-titulo">Moevo</div>
     <div class="bv-tagline">Finanças com propósito</div>
   </div>
   <div class="bv-sub">Controle financeiro pra quem ganha por dia,<br>sozinho ou a dois</div>
@@ -8459,7 +8459,7 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
 <div class="screen" id="tela-login">
   <div class="bv-logo-wrap">
     <img class="bv-icone" src="icon.svg" alt=""/>
-    <div class="bv-titulo">Provifin</div>
+    <div class="bv-titulo">Moevo</div>
     <div class="bv-tagline">Finanças com propósito</div>
   </div>
   <div class="cad-titulo" id="login-titulo">Entrar</div>
@@ -8545,12 +8545,12 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
 <div class="screen" id="app">
   <div id="app-content">
 
-    <!-- Header fixo com a marca (sempre "Provifin") -->
+    <!-- Header fixo com a marca (sempre "Moevo") -->
     <div class="app-header">
       <div class="hdr-top">
         <div>
           <div class="hdr-ola" id="hdr-ola">Olá</div>
-          <div class="app-logo"><img src="icon.svg" alt=""/>Provifin</div>
+          <div class="app-logo"><img src="icon.svg" alt=""/>Moevo</div>
         </div>
         <div class="header-right">
           <div class="sync-dot" title="Sincronizado"></div>
@@ -9473,7 +9473,7 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
     <div class="modal-handle"></div>
     <div style="text-align:center;padding:8px 0">
       <div style="font-size:54px;margin-bottom:4px">🎉</div>
-      <div style="font-size:22px;font-weight:800;color:var(--gold);margin-bottom:6px">Bem-vindo ao Provifin!</div>
+      <div style="font-size:22px;font-weight:800;color:var(--gold);margin-bottom:6px">Bem-vindo ao Moevo!</div>
       <div style="font-size:13px;color:var(--text2);line-height:1.5;margin-bottom:18px">
         Finanças com propósito: anote o que entra e o que sai em 1 minuto por dia.
       </div>
@@ -9497,7 +9497,7 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
     <div class="modal-handle"></div>
     <div style="text-align:center;padding:8px 0 4px">
       <img src="icon.svg" alt="" style="width:64px;height:64px;border-radius:16px"/>
-      <div id="ass-titulo" style="font-size:20px;font-weight:800;color:var(--gold);margin-top:6px">Assine o Provifin</div>
+      <div id="ass-titulo" style="font-size:20px;font-weight:800;color:var(--gold);margin-top:6px">Assine o Moevo</div>
       <div id="ass-sub" style="font-size:13px;color:var(--text2);margin-top:6px;line-height:1.5"></div>
     </div>
     <div onclick="copiarCodigoAssinar()" style="background:var(--surface2);border-radius:12px;padding:12px;margin:14px 0;text-align:center;cursor:pointer">
@@ -9560,7 +9560,7 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
 <div id="instalar-banner" style="display:none">
   <div class="inst-ic"><img src="icon.svg" alt=""/></div>
   <div class="inst-txt">
-    <b>Instale o Provifin</b>
+    <b>Instale o Moevo</b>
     <span id="inst-sub">Abre mais rápido, direto da tela do celular</span>
   </div>
   <button class="inst-btn" id="inst-btn" onclick="instalarApp()">Instalar app</button>
@@ -9573,7 +9573,7 @@ html.valores-ocultos #sec-meu .saldo-valor{letter-spacing:0}
     <ol class="inst-passos">
       <li>No Safari, toque em <b>Compartilhar</b> <span class="inst-share">⬆️</span> (na barra de baixo)</li>
       <li>Role e toque em <b>Adicionar à Tela de Início</b> ➕</li>
-      <li>Toque em <b>Adicionar</b>. Pronto, o Provifin fica na sua tela como um app!</li>
+      <li>Toque em <b>Adicionar</b>. Pronto, o Moevo fica na sua tela como um app!</li>
     </ol>
     <div style="font-size:12px;color:var(--text3);margin:4px 0 12px">Só funciona pelo <b>Safari</b>. Se abriu o link pelo WhatsApp ou Instagram, toque em "Abrir no Safari" primeiro.</div>
     <button class="btn-fechar" style="color:var(--text);background:var(--surface2);border:1px solid var(--border)" onclick="document.getElementById('modal-ios').classList.remove('show')">Entendi</button>
