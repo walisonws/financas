@@ -7145,7 +7145,7 @@ html:not([data-theme="light"]) .btn.btn-contorno{border-color:rgba(183,165,241,.
 
 /* ── APP ── */
 #app{display:none;flex-direction:column;height:100vh;height:100dvh;max-width:480px;margin:0 auto;position:relative;}
-#app-content{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;padding-bottom:calc(84px + env(safe-area-inset-bottom) + var(--banner-espaco, 0px));}
+#app-content{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;padding-bottom:calc(104px + env(safe-area-inset-bottom) + var(--banner-espaco, 0px));}
 
 /* header */
 .app-header{
@@ -7424,7 +7424,7 @@ html:not([data-theme="light"]) .btn.btn-contorno{border-color:rgba(183,165,241,.
 
 /* toast */
 .toast{
-  position:fixed;bottom:calc(100px + env(safe-area-inset-bottom));left:16px;right:16px;margin:0 auto;width:fit-content;
+  position:fixed;bottom:calc(106px + env(safe-area-inset-bottom));left:16px;right:16px;margin:0 auto;width:fit-content;
   transform:translateY(16px);max-width:calc(100vw - 32px);text-align:center;
   background:var(--surface3);color:var(--text);padding:10px 20px;
   border-radius:30px;font-size:14px;font-weight:500;z-index:999;opacity:0;pointer-events:none;
@@ -7704,7 +7704,7 @@ button:active{transform:scale(.97)}
 .nav-btn:active,.numpad-key:active{transform:scale(.94)}
 button{touch-action:manipulation}
 @media (prefers-reduced-motion: reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
-#instalar-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));
+#instalar-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));
   width:calc(100% - 24px);max-width:456px;z-index:150;align-items:center;gap:10px;padding:10px 10px 10px 12px;
   background:var(--surface);border:1px solid var(--gold-border);border-radius:16px;box-shadow:0 12px 30px -10px rgba(0,0,0,.45)}
 #instalar-banner .inst-ic{width:38px;height:38px;border-radius:11px;overflow:hidden;flex-shrink:0}
@@ -8302,12 +8302,26 @@ html[data-theme="light"] .card,html[data-theme="light"] .tx-card,html[data-theme
 .mini-card.entrou{background:var(--green-bg);border-color:transparent}
 .mini-card.entrou .mini-card-valor,.mini-card.entrou .mini-card-label{color:var(--in)}
 /* menu de baixo */
-.bottom-nav{background:var(--nav-bg);border-top:1px solid var(--border);padding:8px 0 max(10px,env(safe-area-inset-bottom))}
-.nav-btn{gap:3px;color:var(--text3)}
-.nav-btn.active{color:var(--gold)}
-.nav-btn.active::before{display:none}
 .nav-icon svg{width:23px;height:23px;display:block}
-.nav-label{font-size:11px}
+/* Barra de baixo em pílula flutuante (21/12/2026): solta da borda; a aba aberta ganha a pílula roxa.
+   Os nomes das abas continuam todos à vista. */
+.bottom-nav{
+  bottom:calc(max(10px,env(safe-area-inset-bottom)) + 4px);width:calc(100% - 28px);max-width:440px;
+  background:var(--nav-bg);border:1px solid var(--border2);border-radius:26px;padding:6px;gap:4px;
+  box-shadow:0 12px 32px rgba(10,4,26,.45),0 2px 6px rgba(10,4,26,.25);
+}
+html[data-theme="light"] .bottom-nav{box-shadow:0 12px 30px rgba(48,27,96,.18),0 2px 6px rgba(48,27,96,.08)}
+.nav-btn{gap:3px;padding:8px 2px 7px;border-radius:20px;color:var(--text2);min-height:52px}
+.nav-btn.active{color:#fff}
+.nav-btn.active::before{
+  display:block;inset:0;border-radius:20px;
+  background:linear-gradient(135deg,#4E30C4,#7356EC);box-shadow:0 6px 16px rgba(78,48,196,.35);
+  animation:pilulaEntra .22s ease-out;
+}
+@keyframes pilulaEntra{from{transform:scale(.88);opacity:.4}to{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.nav-btn.active::before{animation:none}}
+.nav-btn .nav-icon,.nav-btn .nav-label{position:relative;z-index:1}
+.nav-label{font-size:10.5px;white-space:nowrap}
 /* botões de destaque com o degradê roxo */
 .btn-gold,.toast-undo-btn{background:var(--pri-grad);color:#fff}
 /* ═══════════════════════════════════════════════════════
@@ -9848,7 +9862,7 @@ if('serviceWorker' in navigator){
     var d = document.createElement('div');
     d.id = 'aviso-versao';
     d.textContent = '✨ Nova versão do app — toque para atualizar';
-    d.style.cssText = 'position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;background:#4e30c4;color:#fff;padding:12px 18px;border-radius:14px;font:600 14px Inter,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3);cursor:pointer;max-width:90vw;text-align:center';
+    d.style.cssText = 'position:fixed;left:50%;bottom:calc(98px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;background:#4e30c4;color:#fff;padding:12px 18px;border-radius:14px;font:600 14px Inter,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3);cursor:pointer;max-width:90vw;text-align:center';
     d.onclick = function(){ location.reload(); };
     document.body.appendChild(d);
     setTimeout(function(){ d.remove(); }, 15000);

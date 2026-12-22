@@ -236,6 +236,12 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
 - Login, recuperação e código são as mesmas funções de antes (nada mudou no banco nem nas regras).
 - Capturas em `docs/capturas-entrada/`.
 
+## Barra de baixo em pílula (21/12/2026)
+- `.bottom-nav` flutua solta da borda (cantos 26px, sombra); a aba aberta ganha a pílula roxa (`.nav-btn.active::before`,
+  degradê `#4E30C4 → #7356EC`, ícone e nome brancos). Os nomes das 4 abas continuam todos à vista (decisão do dono).
+- Por ela ser mais alta, subiram juntos: fim da rolagem (`#app-content` 104px), aviso `.toast` (106px), `#instalar-banner`
+  (96px) e o aviso de versão nova (98px), sempre + área segura. Esboço: `docs/esboco-barra-pilula.png`.
+
 ## Acabamento da interface (17/12/2026)
 - `showToast(msg, 'success'|'error'|'warn')`: o `warn` (amarelo, sem ✕/✓) é para atenção (limite, "já são 4x", dia no vermelho); só um aviso por vez; com janela aberta o aviso sobe para o topo. Não escrever ✓/✅ na frase.
 - `confirmarAcao({..., perigo:true})` deixa o botão vermelho (só onde apaga algo); sem isso é roxo. Fechar mês, trocar convite e remover pessoa usam essa janela (nada de `confirm()`/`prompt()`).
