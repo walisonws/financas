@@ -225,6 +225,17 @@ Categorias automáticas pela descrição: `CAT_KEYWORDS` (a primeira que bate ga
   **Conferir com o dono**: a regra supõe que o saldo inicial já inclui o dinheiro guardado. Se a reserva ficar fora da conta,
   trocar `GUARDAR_TIRA_DO_SALDO` para `true` (aí guardar tira do Saldo total). Proposta: `testes-calculos/PROPOSTA-SALDO.md`.
 
+## Tela de entrada (21/12/2026)
+- Sem login, o app abre `tela-entrada` (`abrirEntrada`): logo, "Moevo", lema e dois botões — "Continuar com e-mail"
+  (`abrirLogin('entrar')`) e "Entrar com meu código" (`selecionarModo('codigo')`, sem e-mail). Sem campos nessa tela.
+- `tela-login` = "‹ Voltar" (`voltarDoLogin`, volta para onde estava: `_loginVoltar`), E-mail, Senha (Mostrar), Entrar,
+  Esqueci minha senha e, no pé, "Primeira vez aqui? Criar conta" (modo `criar` continua igual). O "Voltar" da tela do código
+  também volta para onde estava (`voltarDoCadastro`, `_cadVoltar`).
+- Erros no próprio campo (`mostrarErroLogin` + `erroCampo`), sem apagar o e-mail; outros na faixa `#login-msg`. Botão
+  mostra "Entrando…" com giro e trava toque duplo. Esqueci a senha sempre responde "Se esse e-mail tiver conta…".
+- Login, recuperação e código são as mesmas funções de antes (nada mudou no banco nem nas regras).
+- Capturas em `docs/capturas-entrada/`.
+
 ## Acabamento da interface (17/12/2026)
 - `showToast(msg, 'success'|'error'|'warn')`: o `warn` (amarelo, sem ✕/✓) é para atenção (limite, "já são 4x", dia no vermelho); só um aviso por vez; com janela aberta o aviso sobe para o topo. Não escrever ✓/✅ na frase.
 - `confirmarAcao({..., perigo:true})` deixa o botão vermelho (só onde apaga algo); sem isso é roxo. Fechar mês, trocar convite e remover pessoa usam essa janela (nada de `confirm()`/`prompt()`).
